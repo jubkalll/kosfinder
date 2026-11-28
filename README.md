@@ -1,17 +1,36 @@
-# kosfinder
+# KosFinder
 
-A new Flutter project.
+Aplikasi Android untuk mencari dan mempublikasikan kos.
+
+## Cara Menjalankan
+
+Aplikasi memerlukan **Supabase URL** dan **Anon Key** yang dikirim melalui `--dart-define`.
+Jangan pernah menulis key asli di kode sumber.
+
+```bash
+# Debug
+flutter run \
+  --dart-define=SUPABASE_URL=https://contoh-palsu.supabase.co \
+  --dart-define=SUPABASE_ANON_KEY=eyJcontohPalsuTokenTidakAsli123
+
+# Build APK release
+flutter build apk --release \
+  --dart-define=SUPABASE_URL=https://contoh-palsu.supabase.co \
+  --dart-define=SUPABASE_ANON_KEY=eyJcontohPalsuTokenTidakAsli123
+```
+
+> **Catatan:** Ganti nilai `SUPABASE_URL` dan `SUPABASE_ANON_KEY` di atas
+> dengan kredensial Supabase proyek Anda yang sebenarnya.
+
+## Teknologi
+
+| Komponen           | Teknologi        |
+|--------------------|------------------|
+| Framework          | Flutter          |
+| State Management   | Provider         |
+| Backend & Auth     | Supabase         |
 
 ## Getting Started
 
-This project is a starting point for a Flutter application.
-
-A few resources to get you started if this is your first Flutter project:
-
 - [Learn Flutter](https://docs.flutter.dev/get-started/learn-flutter)
-- [Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Flutter learning resources](https://docs.flutter.dev/reference/learning-resources)
-
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+- [Flutter documentation](https://docs.flutter.dev/)
