@@ -1,0 +1,235 @@
+import 'dart:async';
+
+// ignore: deprecated_member_use
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:kosfinder/data/models/kos.dart';
+import 'package:kosfinder/data/repositories/kos_repository.dart';
+import 'package:kosfinder/providers/kos_provider.dart';
+import 'package:provider/provider.dart';
+
+class _FakeKosRepository extends KosRepository {
+  Future<List<Kos>> Function() onFetchAll;
+
+  _FakeKosRepository(this.onFetchAll);
+
+  @override
+  Future<List<Kos>> fetchAll() => onFetchAll();
+}
+
+Kos _sampleKos({
+  String id = 'uuid-1',
+  String nama = 'Kos Melati',
+  int jumlahKamar = 3,
+}) {
+  return Kos(
+    id: id,
+    ownerId: 'owner-1',
+    nama: nama,
+    area: 'Singaraja',
+    harga: 800000,
+    jumlahKamar: jumlahKamar,
+    fasilitas: const ['Wi-Fi', 'AC'],
+    deskripsi: 'Dekat kampus.',
+    noWhatsapp: '081234567890',
+  );
+}
+
+void main() {
+  group('KosProvider unit tests', () {
+    test('state awal tidak loading, items kosong, errorMessage null', () {
+      final repo = _FakeKosRepository(() async => []);
+      final provider = KosProvider(repository: repo);
+
+      expect(provider.isLoading, isFalse);
+      expect(provider.items, isEmpty);
+      expect(provider.errorMessage, isNull);
+    });
+
+    test('loadKos meng-emit loading lalu data saat berhasil (US01-AC1)',
+        () async {
+      final completer = Completer<List<Kos>>();
+      final repo = _FakeKosRepository(() => completer.future);
+      final provider = KosProvider(repository: repo);
+
+      final states = <({bool isLoading, int count, String? error})>[];
+      provider.addListener(() {
+        states.add((
+          isLoading: provider.isLoading,
+          count: provider.items.length,
+          error: provider.errorMessage,
+        ));
+      });
+
+      final future = provider.loadKos();
+
+      // Saat menunggu repository, state harus loading tanpa error.
+      expect(provider.isLoading, isTrue);
+      expect(provider.errorMessage, isNull);
+
+      completer.complete([
+        _sampleKos(id: 'uuid-1', nama: 'Kos Melati'),
+        _sampleKos(id: 'uuid-2', nama: 'Kos Mawar'),
+      ]);
+      await future;
+
+      expect(states, [
+        (isLoading: true, count: 0, error: null),
+        (isLoading: false, count: 2, error: null),
+      ]);
+      expect(provider.items.map((k) => k.nama), ['Kos Melati', 'Kos Mawar']);
+    });
+
+    test('loadKos meng-emit loading lalu list kosong saat DB kosong (US01-AC2)',
+        () async {
+      final repo = _FakeKosRepository(() async => []);
+      final provider = KosProvider(repository: repo);
+
+      await provider.loadKos();
+
+      expect(provider.isLoading, isFalse);
+      expect(provider.items, isEmpty);
+      expect(provider.errorMessage, isNull);
+    });
+
+    test('loadKos meng-emit loading lalu error saat repository melempar error (US01-AC3)',
+        () async {
+      final completer = Completer<List<Kos>>();
+      final repo = _FakeKosRepository(() => completer.future);
+      final provider = KosProvider(repository: repo);
+
+      final loadingHistory = <bool>[];
+      provider.addListener(() {
+        loadingHistory.add(provider.isLoading);
+      });
+
+      final future = provider.loadKos();
+      completer.completeError(Exception('Network unreachable'));
+      await future;
+
+      expect(loadingHistory, [true, false]);
+      expect(provider.isLoading, isFalse);
+      expect(provider.items, isEmpty);
+      expect(provider.errorMessage, isNotNull);
+    });
+
+    test('loadKos dapat dicoba ulang setelah error dan mereset errorMessage',
+        () async {
+      var shouldFail = true;
+      final repo = _FakeKosRepository(() async {
+        if (shouldFail) {
+          throw Exception('Offline');
+        }
+        return [_sampleKos()];
+      });
+      final provider = KosProvider(repository: repo);
+
+      await provider.loadKos();
+      expect(provider.errorMessage, isNotNull);
+      expect(provider.items, isEmpty);
+
+      shouldFail = false;
+      await provider.loadKos();
+      expect(provider.errorMessage, isNull);
+      expect(provider.items, hasLength(1));
+    });
+
+    test('loadKos mengabaikan pemanggilan ganda saat masih loading', () async {
+      var callCount = 0;
+      final completer = Completer<List<Kos>>();
+      final repo = _FakeKosRepository(() {
+        callCount++;
+        return completer.future;
+      });
+      final provider = KosProvider(repository: repo);
+
+      final first = provider.loadKos();
+      final second = provider.loadKos();
+
+      completer.complete([_sampleKos()]);
+      await Future.wait([first, second]);
+
+      expect(callCount, 1);
+    });
+  });
+
+  group('KosProvider widget tests', () {
+    Widget buildTestWidget(KosProvider provider) {
+      return ChangeNotifierProvider<KosProvider>.value(
+        value: provider,
+        child: MaterialApp(
+          home: Scaffold(
+            body: Consumer<KosProvider>(
+              builder: (context, kos, _) {
+                if (kos.isLoading) {
+                  return const CircularProgressIndicator();
+                }
+                if (kos.errorMessage != null) {
+                  return Column(
+                    children: [
+                      Text(kos.errorMessage!),
+                      ElevatedButton(
+                        onPressed: kos.loadKos,
+                        child: const Text('Coba Lagi'),
+                      ),
+                    ],
+                  );
+                }
+                if (kos.items.isEmpty) {
+                  return const Text('Belum ada kos tersedia');
+                }
+                return ListView(
+                  children: kos.items.map((e) => Text(e.nama)).toList(),
+                );
+              },
+            ),
+          ),
+        ),
+      );
+    }
+
+    testWidgets('widget bereaksi dari loading ke daftar data (US01-AC1)',
+        (WidgetTester tester) async {
+      final completer = Completer<List<Kos>>();
+      final provider = KosProvider(
+        repository: _FakeKosRepository(() => completer.future),
+      );
+
+      await tester.pumpWidget(buildTestWidget(provider));
+
+      unawaited(provider.loadKos());
+      await tester.pump();
+      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+
+      completer.complete([_sampleKos(nama: 'Kos Melati')]);
+      await tester.pumpAndSettle();
+
+      expect(find.byType(CircularProgressIndicator), findsNothing);
+      expect(find.text('Kos Melati'), findsOneWidget);
+    });
+
+    testWidgets('widget bereaksi dari loading ke pesan error & coba lagi (US01-AC3)',
+        (WidgetTester tester) async {
+      var shouldFail = true;
+      final provider = KosProvider(
+        repository: _FakeKosRepository(() async {
+          if (shouldFail) throw Exception('Offline');
+          return [_sampleKos(nama: 'Kos Berhasil')];
+        }),
+      );
+
+      await tester.pumpWidget(buildTestWidget(provider));
+      await provider.loadKos();
+      await tester.pump();
+
+      expect(find.textContaining('Gagal memuat daftar kos'), findsOneWidget);
+      expect(find.text('Coba Lagi'), findsOneWidget);
+
+      shouldFail = false;
+      await tester.tap(find.text('Coba Lagi'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Kos Berhasil'), findsOneWidget);
+    });
+  });
+}
