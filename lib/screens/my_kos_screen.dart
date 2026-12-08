@@ -81,10 +81,48 @@ class _MyKosScreenState extends State<MyKosScreen> {
     }
   }
 
-  void _handleDeleteKos(Kos kos) {
+  Future<void> _handleDeleteKos(Kos kos) async {
     if (widget.onDeleteKos != null) {
       widget.onDeleteKos!(kos);
+      return;
     }
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) {
+        return AlertDialog(
+          title: const Text('Hapus Kos'),
+          content: Text(
+            'Yakin ingin menghapus "${kos.nama}"? Tindakan ini tidak dapat dibatalkan.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              child: const Text('Batal'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+              child: const Text('Hapus'),
+            ),
+          ],
+        );
+      },
+    );
+
+    if (!mounted || confirmed != true) return;
+
+    final success = await context.read<KosProvider>().deleteKos(kos.id);
+    if (!mounted) return;
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          success
+              ? '"${kos.nama}" berhasil dihapus'
+              : 'Gagal menghapus kos. Periksa koneksi atau hak akses Anda.',
+        ),
+      ),
+    );
   }
 
   @override
@@ -174,7 +212,7 @@ class _MyKosScreenState extends State<MyKosScreen> {
             child: ListView.separated(
               padding: const EdgeInsets.fromLTRB(16, 16, 16, 88),
               itemCount: kosProvider.myItems.length,
-              separatorBuilder: (_, __) => const SizedBox(height: 12),
+              separatorBuilder: (_, _) => const SizedBox(height: 12),
               itemBuilder: (context, index) {
                 final kos = kosProvider.myItems[index];
                 return _MyKosCard(

@@ -10,11 +10,25 @@ import 'package:provider/provider.dart';
 
 class _FakeKosRepository extends KosRepository {
   Future<List<Kos>> Function() onFetchAll;
+  Future<List<Kos>> Function(String ownerId)? onFetchByOwner;
+  Future<void> Function(String id)? onDelete;
 
-  _FakeKosRepository(this.onFetchAll);
+  _FakeKosRepository(
+    this.onFetchAll, {
+    this.onFetchByOwner,
+    this.onDelete,
+  });
 
   @override
   Future<List<Kos>> fetchAll() => onFetchAll();
+
+  @override
+  Future<List<Kos>> fetchByOwner(String ownerId) =>
+      onFetchByOwner != null ? onFetchByOwner!(ownerId) : Future.value([]);
+
+  @override
+  Future<void> delete(String id) =>
+      onDelete != null ? onDelete!(id) : Future.value();
 }
 
 Kos _sampleKos({
@@ -539,6 +553,79 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Kos Berhasil'), findsOneWidget);
+    });
+  });
+
+  group('KosProvider Slice 4 (loadMyKos & deleteKos)', () {
+    test('loadMyKos memuat daftar kos milik owner (T17)', () async {
+      final repo = _FakeKosRepository(
+        () async => const [],
+        onFetchByOwner: (ownerId) async => [
+          _sampleKos(id: 'uuid-1', nama: 'Kos Owner'),
+        ],
+      );
+      final provider = KosProvider(repository: repo);
+
+      await provider.loadMyKos('owner-1');
+
+      expect(provider.isMyKosLoading, isFalse);
+      expect(provider.myKosErrorMessage, isNull);
+      expect(provider.myItems, hasLength(1));
+      expect(provider.myItems.first.nama, 'Kos Owner');
+    });
+
+    test('loadMyKos mengisi myKosErrorMessage saat gagal', () async {
+      final repo = _FakeKosRepository(
+        () async => const [],
+        onFetchByOwner: (_) async => throw Exception('Offline'),
+      );
+      final provider = KosProvider(repository: repo);
+
+      await provider.loadMyKos('owner-1');
+
+      expect(provider.isMyKosLoading, isFalse);
+      expect(provider.myKosErrorMessage, isNotNull);
+    });
+
+    test('deleteKos menghapus item dari myItems dan items saat sukses (US10-AC1)',
+        () async {
+      String? deletedId;
+      final repo = _FakeKosRepository(
+        () async => [_sampleKos(id: 'uuid-1'), _sampleKos(id: 'uuid-2')],
+        onFetchByOwner: (_) async =>
+            [_sampleKos(id: 'uuid-1'), _sampleKos(id: 'uuid-2')],
+        onDelete: (id) async {
+          deletedId = id;
+        },
+      );
+      final provider = KosProvider(repository: repo);
+      await provider.loadKos();
+      await provider.loadMyKos('owner-1');
+
+      final success = await provider.deleteKos('uuid-1');
+
+      expect(success, isTrue);
+      expect(deletedId, 'uuid-1');
+      expect(provider.myItems.map((k) => k.id), ['uuid-2']);
+      expect(provider.items.map((k) => k.id), ['uuid-2']);
+    });
+
+    test('deleteKos mengembalikan false dan tidak mengubah list saat ditolak (US10-AC2)',
+        () async {
+      final repo = _FakeKosRepository(
+        () async => [_sampleKos(id: 'uuid-1')],
+        onFetchByOwner: (_) async => [_sampleKos(id: 'uuid-1')],
+        onDelete: (_) async => throw Exception('RLS denied'),
+      );
+      final provider = KosProvider(repository: repo);
+      await provider.loadKos();
+      await provider.loadMyKos('owner-1');
+
+      final success = await provider.deleteKos('uuid-1');
+
+      expect(success, isFalse);
+      expect(provider.myItems, hasLength(1));
+      expect(provider.items, hasLength(1));
     });
   });
 }

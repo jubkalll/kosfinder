@@ -155,4 +155,24 @@ class KosProvider extends ChangeNotifier {
       notifyListeners();
     }
   }
+
+  /// Menghapus listing kos dengan [id] melalui [KosRepository].
+  ///
+  /// Mengembalikan `true` jika berhasil (dan menghapus item dari state lokal),
+  /// atau `false` jika gagal (mis. offline atau ditolak RLS).
+  Future<bool> deleteKos(String id) async {
+    try {
+      await _repository.delete(id);
+      _myItems = List.unmodifiable(
+        _myItems.where((kos) => kos.id != id),
+      );
+      _allItems = List.unmodifiable(
+        _allItems.where((kos) => kos.id != id),
+      );
+      notifyListeners();
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
 }

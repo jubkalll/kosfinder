@@ -144,4 +144,165 @@ void main() {
       );
     });
   });
+
+  group('KosRepository Slice 4 (fetchByOwner, insert, update, delete)', () {
+    const inputKos = Kos(
+      id: 'uuid-1',
+      ownerId: 'owner-1',
+      nama: 'Kos Melati',
+      area: 'Singaraja',
+      harga: 800000,
+      jumlahKamar: 3,
+      fasilitas: ['Wi-Fi', 'AC'],
+      deskripsi: 'Dekat kampus.',
+      noWhatsapp: '081234567890',
+    );
+
+    test('fetchByOwner mengambil kos milik owner tertentu', () async {
+      Uri? capturedUri;
+      String? capturedMethod;
+
+      requestHandler = (request) async {
+        capturedUri = request.uri;
+        capturedMethod = request.method;
+        request.response
+          ..statusCode = HttpStatus.ok
+          ..headers.contentType = ContentType.json
+          ..write(jsonEncode([sampleRow1]));
+        await request.response.close();
+      };
+
+      final result = await repository.fetchByOwner('owner-1');
+
+      expect(capturedMethod, 'GET');
+      expect(capturedUri?.path, '/rest/v1/kos');
+      expect(capturedUri?.queryParameters['owner_id'], 'eq.owner-1');
+      expect(result, hasLength(1));
+      expect(result.first.ownerId, 'owner-1');
+    });
+
+    test('insert menyimpan listing baru dan mengembalikan Kos (US08-AC1)',
+        () async {
+      String? capturedMethod;
+      String? capturedBody;
+
+      requestHandler = (request) async {
+        capturedMethod = request.method;
+        capturedBody = await utf8.decoder.bind(request).join();
+        request.response
+          ..statusCode = HttpStatus.created
+          ..headers.contentType = ContentType.json
+          ..write(jsonEncode(sampleRow1));
+        await request.response.close();
+      };
+
+      final result = await repository.insert(inputKos);
+
+      expect(capturedMethod, 'POST');
+      final decoded = jsonDecode(capturedBody!) as Map<String, dynamic>;
+      expect(decoded['owner_id'], 'owner-1');
+      expect(decoded['nama'], 'Kos Melati');
+      expect(result.id, 'uuid-1');
+    });
+
+    test('update memperbarui listing dan mengembalikan Kos terbaru (US09-AC1)',
+        () async {
+      Uri? capturedUri;
+      String? capturedMethod;
+      String? capturedBody;
+
+      requestHandler = (request) async {
+        capturedUri = request.uri;
+        capturedMethod = request.method;
+        capturedBody = await utf8.decoder.bind(request).join();
+        request.response
+          ..statusCode = HttpStatus.ok
+          ..headers.contentType = ContentType.json
+          ..write(jsonEncode({
+            ...sampleRow1,
+            'nama': 'Kos Melati Baru',
+          }));
+        await request.response.close();
+      };
+
+      final result = await repository.update(
+        const Kos(
+          id: 'uuid-1',
+          ownerId: 'owner-1',
+          nama: 'Kos Melati Baru',
+          area: 'Singaraja',
+          harga: 800000,
+          jumlahKamar: 3,
+          fasilitas: ['Wi-Fi', 'AC'],
+          deskripsi: 'Dekat kampus.',
+          noWhatsapp: '081234567890',
+        ),
+      );
+
+      expect(capturedMethod, 'PATCH');
+      expect(capturedUri?.queryParameters['id'], 'eq.uuid-1');
+      final decoded = jsonDecode(capturedBody!) as Map<String, dynamic>;
+      expect(decoded['nama'], 'Kos Melati Baru');
+      expect(decoded['updated_at'], isNotNull);
+      expect(result.nama, 'Kos Melati Baru');
+    });
+
+    test('update ditolak RLS (403) melempar PostgrestException (US09-AC2)',
+        () async {
+      requestHandler = (request) async {
+        request.response
+          ..statusCode = HttpStatus.forbidden
+          ..headers.contentType = ContentType.json
+          ..write(jsonEncode({
+            'code': '42501',
+            'message': 'new row violates row-level security policy',
+          }));
+        await request.response.close();
+      };
+
+      await expectLater(
+        repository.update(inputKos),
+        throwsA(isA<PostgrestException>()),
+      );
+    });
+
+    test('delete menghapus listing berdasarkan id (US10-AC1)', () async {
+      Uri? capturedUri;
+      String? capturedMethod;
+
+      requestHandler = (request) async {
+        capturedUri = request.uri;
+        capturedMethod = request.method;
+        request.response
+          ..statusCode = HttpStatus.ok
+          ..headers.contentType = ContentType.json
+          ..write(jsonEncode(sampleRow1));
+        await request.response.close();
+      };
+
+      await repository.delete('uuid-1');
+
+      expect(capturedMethod, 'DELETE');
+      expect(capturedUri?.queryParameters['id'], 'eq.uuid-1');
+    });
+
+    test('delete ditolak RLS (403) melempar PostgrestException (US10-AC2)',
+        () async {
+      requestHandler = (request) async {
+        request.response
+          ..statusCode = HttpStatus.forbidden
+          ..headers.contentType = ContentType.json
+          ..write(jsonEncode({
+            'code': '42501',
+            'message': 'new row violates row-level security policy',
+          }));
+        await request.response.close();
+      };
+
+      await expectLater(
+        repository.delete('uuid-2'),
+        throwsA(isA<PostgrestException>()),
+      );
+    });
+  });
 }
