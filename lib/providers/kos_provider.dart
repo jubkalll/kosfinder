@@ -27,6 +27,10 @@ class KosProvider extends ChangeNotifier {
   bool _isLoading = false;
   String? _errorMessage;
 
+  List<Kos> _myItems = const [];
+  bool _isMyKosLoading = false;
+  String? _myKosErrorMessage;
+
   /// Daftar kos yang ditampilkan setelah menerapkan filter area, harga, dan fasilitas.
   List<Kos> get items {
     final query = _areaQuery.trim().toLowerCase();
@@ -73,6 +77,18 @@ class KosProvider extends ChangeNotifier {
   /// Pesan error terakhir, bernilai `null` jika tidak ada error.
   String? get errorMessage => _errorMessage;
 
+  /// Daftar kos milik pemilik yang sedang login.
+  List<Kos> get myItems => _myItems;
+
+  /// Apakah terdapat data kos milik pemilik yang berhasil dimuat.
+  bool get hasMyKosData => _myItems.isNotEmpty;
+
+  /// Status proses pemuatan daftar kos milik pemilik.
+  bool get isMyKosLoading => _isMyKosLoading;
+
+  /// Pesan error terakhir saat memuat daftar kos milik pemilik.
+  String? get myKosErrorMessage => _myKosErrorMessage;
+
   /// Memperbarui kata kunci pencarian area (case-insensitive).
   void setAreaQuery(String query) {
     if (_areaQuery == query) return;
@@ -116,6 +132,26 @@ class KosProvider extends ChangeNotifier {
       _errorMessage = 'Gagal memuat daftar kos. Periksa koneksi internet Anda.';
     } finally {
       _isLoading = false;
+      notifyListeners();
+    }
+  }
+
+  /// Memuat daftar kos milik pemilik dengan [ownerId] dari [KosRepository].
+  Future<void> loadMyKos(String ownerId) async {
+    if (_isMyKosLoading) return;
+
+    _isMyKosLoading = true;
+    _myKosErrorMessage = null;
+    notifyListeners();
+
+    try {
+      final result = await _repository.fetchByOwner(ownerId);
+      _myItems = List.unmodifiable(result);
+    } catch (_) {
+      _myKosErrorMessage =
+          'Gagal memuat daftar kos Anda. Periksa koneksi internet Anda.';
+    } finally {
+      _isMyKosLoading = false;
       notifyListeners();
     }
   }
