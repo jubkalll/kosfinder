@@ -23,7 +23,7 @@ String formatRupiah(int nominal) {
   return '${isNegative ? '-' : ''}Rp${buffer.toString()}';
 }
 
-/// Halaman utama pencari yang menampilkan daftar semua kos (US01, US02).
+/// Halaman utama pencari yang menampilkan daftar semua kos (US01, US02, US03).
 class HomeScreen extends StatefulWidget {
   final ValueChanged<Kos>? onTapKos;
 
@@ -55,6 +55,19 @@ class _HomeScreenState extends State<HomeScreen> {
     super.dispose();
   }
 
+  Future<void> _showMaxHargaDialog(
+    BuildContext context,
+    int? currentMaxHarga,
+  ) async {
+    final provider = context.read<KosProvider>();
+    final result = await showDialog<_MaxHargaResult>(
+      context: context,
+      builder: (_) => _MaxHargaDialog(initialMaxHarga: currentMaxHarga),
+    );
+    if (!mounted || result == null) return;
+    provider.setMaxHarga(result.value);
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -70,6 +83,17 @@ class _HomeScreenState extends State<HomeScreen> {
             onClear: () {
               _searchController.clear();
               context.read<KosProvider>().setAreaQuery('');
+            },
+          ),
+          Selector<KosProvider, int?>(
+            selector: (_, provider) => provider.maxHarga,
+            builder: (context, maxHarga, _) {
+              return _FilterBar(
+                maxHarga: maxHarga,
+                onTapMaxHarga: () => _showMaxHargaDialog(context, maxHarga),
+                onClearMaxHarga: () =>
+                    context.read<KosProvider>().setMaxHarga(null),
+              );
             },
           ),
           Expanded(
@@ -117,6 +141,170 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
         ],
       ),
+    );
+  }
+}
+
+class _FilterBar extends StatelessWidget {
+  final int? maxHarga;
+  final VoidCallback onTapMaxHarga;
+  final VoidCallback onClearMaxHarga;
+
+  const _FilterBar({
+    required this.maxHarga,
+    required this.onTapMaxHarga,
+    required this.onClearMaxHarga,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final isActive = maxHarga != null;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+      child: Align(
+        alignment: Alignment.centerLeft,
+        child: Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            InputChip(
+              avatar: const Icon(Icons.payments_outlined, size: 18),
+              label: Text(
+                isActive ? 'Maks ${formatRupiah(maxHarga!)}' : 'Harga maks',
+              ),
+              selected: isActive,
+              onPressed: onTapMaxHarga,
+              onDeleted: isActive ? onClearMaxHarga : null,
+              deleteButtonTooltipMessage: 'Hapus filter harga',
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _MaxHargaResult {
+  final int? value;
+
+  const _MaxHargaResult.value(this.value);
+  const _MaxHargaResult.clear() : value = null;
+}
+
+class _MaxHargaDialog extends StatefulWidget {
+  final int? initialMaxHarga;
+
+  const _MaxHargaDialog({this.initialMaxHarga});
+
+  @override
+  State<_MaxHargaDialog> createState() => _MaxHargaDialogState();
+}
+
+class _MaxHargaDialogState extends State<_MaxHargaDialog> {
+  static const _presets = [500000, 1000000, 1500000, 2000000];
+
+  late final TextEditingController _controller;
+  String? _errorText;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = TextEditingController(
+      text: widget.initialMaxHarga?.toString() ?? '',
+    );
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    final raw = _controller.text.trim();
+    if (raw.isEmpty) {
+      Navigator.of(context).pop<_MaxHargaResult>(const _MaxHargaResult.clear());
+      return;
+    }
+
+    final digits = raw.replaceAll(RegExp(r'[^0-9]'), '');
+    if (digits.isEmpty) {
+      setState(() => _errorText = 'Masukkan angka harga yang valid');
+      return;
+    }
+
+    final parsed = int.tryParse(digits);
+    if (parsed == null) {
+      setState(() => _errorText = 'Nominal harga terlalu besar');
+      return;
+    }
+
+    Navigator.of(context).pop<_MaxHargaResult>(_MaxHargaResult.value(parsed));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Filter Harga Maksimal'),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            TextField(
+              controller: _controller,
+              keyboardType: TextInputType.number,
+              textInputAction: TextInputAction.done,
+              autofocus: true,
+              decoration: InputDecoration(
+                labelText: 'Harga maksimal per bulan',
+                hintText: 'Contoh: 1000000',
+                prefixText: 'Rp',
+                errorText: _errorText,
+                border: const OutlineInputBorder(),
+              ),
+              onChanged: (_) {
+                if (_errorText != null) {
+                  setState(() => _errorText = null);
+                }
+              },
+              onSubmitted: (_) => _submit(),
+            ),
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: _presets.map((nominal) {
+                return ActionChip(
+                  label: Text(formatRupiah(nominal)),
+                  onPressed: () {
+                    setState(() {
+                      _errorText = null;
+                      _controller.text = nominal.toString();
+                    });
+                  },
+                );
+              }).toList(),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        if (widget.initialMaxHarga != null)
+          TextButton(
+            onPressed: () => Navigator.of(context)
+                .pop<_MaxHargaResult>(const _MaxHargaResult.clear()),
+            child: const Text('Reset'),
+          ),
+        TextButton(
+          onPressed: () => Navigator.of(context).pop<_MaxHargaResult>(),
+          child: const Text('Batal'),
+        ),
+        FilledButton(
+          onPressed: _submit,
+          child: const Text('Terapkan'),
+        ),
+      ],
     );
   }
 }

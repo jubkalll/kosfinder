@@ -3,7 +3,7 @@ import 'package:flutter/foundation.dart';
 import '../data/models/kos.dart';
 import '../data/repositories/kos_repository.dart';
 
-/// Provider state daftar kos untuk halaman utama (US01, US02).
+/// Provider state daftar kos untuk halaman utama (US01, US02, US03).
 class KosProvider extends ChangeNotifier {
   final KosRepository _repository;
 
@@ -12,23 +12,32 @@ class KosProvider extends ChangeNotifier {
 
   List<Kos> _allItems = const [];
   String _areaQuery = '';
+  int? _maxHarga;
   bool _isLoading = false;
   String? _errorMessage;
 
-  /// Daftar kos yang ditampilkan setelah menerapkan filter pencarian area.
+  /// Daftar kos yang ditampilkan setelah menerapkan filter area dan harga maksimal.
   List<Kos> get items {
     final query = _areaQuery.trim().toLowerCase();
-    if (query.isEmpty) return _allItems;
+    if (query.isEmpty && _maxHarga == null) return _allItems;
     return List.unmodifiable(
-      _allItems.where((kos) => kos.area.toLowerCase().contains(query)),
+      _allItems.where((kos) {
+        final matchesArea =
+            query.isEmpty || kos.area.toLowerCase().contains(query);
+        final matchesHarga = _maxHarga == null || kos.harga <= _maxHarga!;
+        return matchesArea && matchesHarga;
+      }),
     );
   }
 
   /// Kata kunci pencarian area yang sedang aktif.
   String get areaQuery => _areaQuery;
 
-  /// Apakah ada filter pencarian yang sedang aktif.
-  bool get isFiltered => _areaQuery.trim().isNotEmpty;
+  /// Batas harga maksimal per bulan yang sedang aktif (`null` jika tidak disaring).
+  int? get maxHarga => _maxHarga;
+
+  /// Apakah ada filter pencarian atau harga yang sedang aktif.
+  bool get isFiltered => _areaQuery.trim().isNotEmpty || _maxHarga != null;
 
   /// Apakah terdapat data kos yang berhasil dimuat (sebelum filter).
   bool get hasData => _allItems.isNotEmpty;
@@ -43,6 +52,14 @@ class KosProvider extends ChangeNotifier {
   void setAreaQuery(String query) {
     if (_areaQuery == query) return;
     _areaQuery = query;
+    notifyListeners();
+  }
+
+  /// Memperbarui batas harga maksimal per bulan (`null` untuk menghapus filter).
+  void setMaxHarga(int? maxHarga) {
+    final normalized = (maxHarga != null && maxHarga < 0) ? null : maxHarga;
+    if (_maxHarga == normalized) return;
+    _maxHarga = normalized;
     notifyListeners();
   }
 

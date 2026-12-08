@@ -21,6 +21,7 @@ Kos _sampleKos({
   String id = 'uuid-1',
   String nama = 'Kos Melati',
   String area = 'Singaraja',
+  int harga = 800000,
   int jumlahKamar = 3,
 }) {
   return Kos(
@@ -28,7 +29,7 @@ Kos _sampleKos({
     ownerId: 'owner-1',
     nama: nama,
     area: area,
-    harga: 800000,
+    harga: harga,
     jumlahKamar: jumlahKamar,
     fasilitas: const ['Wi-Fi', 'AC'],
     deskripsi: 'Dekat kampus.',
@@ -233,6 +234,113 @@ void main() {
 
       await provider.loadKos();
 
+      expect(provider.items.map((k) => k.id), ['uuid-1']);
+    });
+
+    test('setMaxHarga menyaring kos dengan harga <= batas maksimal (US03-AC1)',
+        () async {
+      final repo = _FakeKosRepository(() async => [
+            _sampleKos(id: 'uuid-1', nama: 'Kos Melati', harga: 800000),
+            _sampleKos(id: 'uuid-2', nama: 'Kos Kenanga', harga: 1000000),
+            _sampleKos(id: 'uuid-3', nama: 'Kos Mawar', harga: 1500000),
+          ]);
+      final provider = KosProvider(repository: repo);
+      await provider.loadKos();
+
+      expect(provider.maxHarga, isNull);
+      expect(provider.isFiltered, isFalse);
+
+      provider.setMaxHarga(1000000);
+
+      expect(provider.maxHarga, 1000000);
+      expect(provider.isFiltered, isTrue);
+      expect(provider.items.map((k) => k.id), ['uuid-1', 'uuid-2']);
+    });
+
+    test('setMaxHarga mengembalikan list kosong jika tidak ada kos memenuhi batas (US03-AC2)',
+        () async {
+      final repo = _FakeKosRepository(() async => [
+            _sampleKos(id: 'uuid-1', nama: 'Kos Melati', harga: 800000),
+            _sampleKos(id: 'uuid-2', nama: 'Kos Mawar', harga: 1500000),
+          ]);
+      final provider = KosProvider(repository: repo);
+      await provider.loadKos();
+
+      provider.setMaxHarga(500000);
+
+      expect(provider.isFiltered, isTrue);
+      expect(provider.hasData, isTrue);
+      expect(provider.items, isEmpty);
+    });
+
+    test('setMaxHarga(null) menghapus filter harga dan nilai negatif diabaikan menjadi null',
+        () async {
+      final repo = _FakeKosRepository(() async => [
+            _sampleKos(id: 'uuid-1', nama: 'Kos Melati', harga: 800000),
+            _sampleKos(id: 'uuid-2', nama: 'Kos Mawar', harga: 1500000),
+          ]);
+      final provider = KosProvider(repository: repo);
+      await provider.loadKos();
+
+      provider.setMaxHarga(1000000);
+      expect(provider.items, hasLength(1));
+
+      provider.setMaxHarga(null);
+      expect(provider.maxHarga, isNull);
+      expect(provider.isFiltered, isFalse);
+      expect(provider.items, hasLength(2));
+
+      provider.setMaxHarga(-100);
+      expect(provider.maxHarga, isNull);
+      expect(provider.isFiltered, isFalse);
+    });
+
+    test('setMaxHarga dan setAreaQuery bekerja bersamaan (logika AND)',
+        () async {
+      final repo = _FakeKosRepository(() async => [
+            _sampleKos(
+              id: 'uuid-1',
+              nama: 'Kos Melati',
+              area: 'Singaraja',
+              harga: 800000,
+            ),
+            _sampleKos(
+              id: 'uuid-2',
+              nama: 'Kos Kenanga',
+              area: 'Singaraja',
+              harga: 1500000,
+            ),
+            _sampleKos(
+              id: 'uuid-3',
+              nama: 'Kos Mawar',
+              area: 'Denpasar',
+              harga: 700000,
+            ),
+          ]);
+      final provider = KosProvider(repository: repo);
+      await provider.loadKos();
+
+      provider.setAreaQuery('singaraja');
+      provider.setMaxHarga(1000000);
+
+      expect(provider.items.map((k) => k.id), ['uuid-1']);
+    });
+
+    test('setMaxHarga dengan nilai sama tidak memicu notifyListeners ulang dan loadKos mempertahankan filter',
+        () async {
+      final repo = _FakeKosRepository(() async => [
+            _sampleKos(id: 'uuid-1', nama: 'Kos Melati', harga: 800000),
+            _sampleKos(id: 'uuid-2', nama: 'Kos Mawar', harga: 1500000),
+          ]);
+      final provider = KosProvider(repository: repo);
+      var notifyCount = 0;
+      provider.addListener(() => notifyCount++);
+
+      provider.setMaxHarga(1000000);
+      provider.setMaxHarga(1000000);
+      expect(notifyCount, 1);
+
+      await provider.loadKos();
       expect(provider.items.map((k) => k.id), ['uuid-1']);
     });
   });

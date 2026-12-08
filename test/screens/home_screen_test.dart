@@ -257,5 +257,162 @@ void main() {
       expect(find.text('Kos Melati'), findsOneWidget);
       expect(find.text('Kos Mawar'), findsOneWidget);
     });
+
+    testWidgets(
+        'set maks harga Rp1.000.000 hanya menampilkan kos <= harga itu (US03-AC1)',
+        (WidgetTester tester) async {
+      final provider = KosProvider(
+        repository: _FakeKosRepository(() async => [
+              _sampleKos(
+                id: 'uuid-1',
+                nama: 'Kos Melati',
+                harga: 800000,
+              ),
+              _sampleKos(
+                id: 'uuid-2',
+                nama: 'Kos Mawar',
+                harga: 1500000,
+              ),
+            ]),
+      );
+
+      await tester.pumpWidget(_wrapWithProvider(provider));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Harga maks'));
+      await tester.pumpAndSettle();
+
+      final dialogField = find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.byType(TextField),
+      );
+      await tester.enterText(dialogField, '1000000');
+      await tester.tap(find.text('Terapkan'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Maks Rp1.000.000'), findsOneWidget);
+      expect(find.text('Kos Melati'), findsOneWidget);
+      expect(find.text('Kos Mawar'), findsNothing);
+    });
+
+    testWidgets(
+        'filter harga maksimal tanpa hasil menampilkan "Tidak ada kos ditemukan" (US03-AC2)',
+        (WidgetTester tester) async {
+      final provider = KosProvider(
+        repository: _FakeKosRepository(() async => [
+              _sampleKos(
+                id: 'uuid-1',
+                nama: 'Kos Melati',
+                harga: 800000,
+              ),
+            ]),
+      );
+
+      await tester.pumpWidget(_wrapWithProvider(provider));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Harga maks'));
+      await tester.pumpAndSettle();
+
+      final dialogField = find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.byType(TextField),
+      );
+      await tester.enterText(dialogField, '500000');
+      await tester.tap(find.text('Terapkan'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Tidak ada kos ditemukan'), findsOneWidget);
+      expect(find.text('Belum ada kos tersedia'), findsNothing);
+      expect(find.text('Kos Melati'), findsNothing);
+    });
+
+    testWidgets(
+        'preset chip dan reset/hapus filter harga mengembalikan daftar semua kos',
+        (WidgetTester tester) async {
+      final provider = KosProvider(
+        repository: _FakeKosRepository(() async => [
+              _sampleKos(id: 'uuid-1', nama: 'Kos Melati', harga: 800000),
+              _sampleKos(id: 'uuid-2', nama: 'Kos Mawar', harga: 1500000),
+            ]),
+      );
+
+      await tester.pumpWidget(_wrapWithProvider(provider));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Harga maks'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Rp1.000.000'));
+      await tester.pump();
+      await tester.tap(find.text('Terapkan'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Kos Melati'), findsOneWidget);
+      expect(find.text('Kos Mawar'), findsNothing);
+
+      // Buka dialog lagi dan tekan Reset untuk membersihkan filter harga.
+      await tester.tap(find.text('Maks Rp1.000.000'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Reset'));
+      await tester.pumpAndSettle();
+
+      expect(provider.maxHarga, isNull);
+      expect(find.text('Harga maks'), findsOneWidget);
+      expect(find.text('Kos Melati'), findsOneWidget);
+      expect(find.text('Kos Mawar'), findsOneWidget);
+    });
+
+    testWidgets('ikon hapus pada chip filter harga membersihkan filter langsung',
+        (WidgetTester tester) async {
+      final provider = KosProvider(
+        repository: _FakeKosRepository(() async => [
+              _sampleKos(id: 'uuid-1', nama: 'Kos Melati', harga: 800000),
+              _sampleKos(id: 'uuid-2', nama: 'Kos Mawar', harga: 1500000),
+            ]),
+      );
+      provider.setMaxHarga(1000000);
+
+      await tester.pumpWidget(_wrapWithProvider(provider));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Maks Rp1.000.000'), findsOneWidget);
+      expect(find.text('Kos Mawar'), findsNothing);
+
+      await tester.tap(find.byTooltip('Hapus filter harga'));
+      await tester.pump();
+
+      expect(provider.maxHarga, isNull);
+      expect(find.text('Harga maks'), findsOneWidget);
+      expect(find.text('Kos Melati'), findsOneWidget);
+      expect(find.text('Kos Mawar'), findsOneWidget);
+    });
+
+    testWidgets('input harga non-angka menampilkan pesan validasi inline',
+        (WidgetTester tester) async {
+      final provider = KosProvider(
+        repository: _FakeKosRepository(() async => [
+              _sampleKos(id: 'uuid-1', nama: 'Kos Melati', harga: 800000),
+            ]),
+      );
+
+      await tester.pumpWidget(_wrapWithProvider(provider));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Harga maks'));
+      await tester.pumpAndSettle();
+
+      final dialogField = find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.byType(TextField),
+      );
+      await tester.enterText(dialogField, 'abc');
+      await tester.tap(find.text('Terapkan'));
+      await tester.pump();
+
+      expect(find.text('Masukkan angka harga yang valid'), findsOneWidget);
+      expect(find.byType(AlertDialog), findsOneWidget);
+      expect(provider.maxHarga, isNull);
+    });
   });
 }
