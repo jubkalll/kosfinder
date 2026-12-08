@@ -473,8 +473,6 @@ class _KosCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final kamarLabel =
-        kos.isPenuh ? 'Penuh' : '${kos.jumlahKamar} kamar tersedia';
 
     return Card(
       clipBehavior: Clip.antiAlias,
@@ -503,11 +501,20 @@ class _KosCard extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      kos.nama,
-                      style: theme.textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w600,
-                      ),
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(
+                          child: Text(
+                            kos.nama,
+                            style: theme.textTheme.titleMedium?.copyWith(
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        _AvailabilityBadge(isPenuh: kos.isPenuh),
+                      ],
                     ),
                     const SizedBox(height: 4),
                     Text(
@@ -527,15 +534,14 @@ class _KosCard extends StatelessWidget {
                             color: theme.colorScheme.primary,
                           ),
                         ),
-                        Text(
-                          kamarLabel,
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            fontWeight: FontWeight.w600,
-                            color: kos.isPenuh
-                                ? theme.colorScheme.error
-                                : theme.colorScheme.onSurfaceVariant,
+                        if (!kos.isPenuh)
+                          Text(
+                            '${kos.jumlahKamar} kamar tersedia',
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              fontWeight: FontWeight.w600,
+                              color: theme.colorScheme.onSurfaceVariant,
+                            ),
                           ),
-                        ),
                       ],
                     ),
                   ],
@@ -544,6 +550,38 @@ class _KosCard extends StatelessWidget {
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _AvailabilityBadge extends StatelessWidget {
+  final bool isPenuh;
+
+  const _AvailabilityBadge({required this.isPenuh});
+
+  @override
+  Widget build(BuildContext context) {
+    final backgroundColor =
+        isPenuh ? Colors.red.shade50 : Colors.green.shade50;
+    final borderColor =
+        isPenuh ? Colors.red.shade200 : Colors.green.shade200;
+    final textColor =
+        isPenuh ? Colors.red.shade700 : Colors.green.shade700;
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+      decoration: BoxDecoration(
+        color: backgroundColor,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: borderColor),
+      ),
+      child: Text(
+        isPenuh ? 'Penuh' : 'Tersedia',
+        style: Theme.of(context).textTheme.labelSmall?.copyWith(
+              color: textColor,
+              fontWeight: FontWeight.w600,
+            ),
       ),
     );
   }

@@ -305,4 +305,65 @@ void main() {
       );
     });
   });
+
+  group('KosRepository Slice 5 (updateJumlahKamar)', () {
+    test('updateJumlahKamar mengirim PATCH jumlah_kamar dan mengembalikan Kos (T21)',
+        () async {
+      Uri? capturedUri;
+      String? capturedMethod;
+      Map<String, dynamic>? capturedBody;
+
+      requestHandler = (request) async {
+        capturedUri = request.uri;
+        capturedMethod = request.method;
+        capturedBody =
+            jsonDecode(await utf8.decodeStream(request)) as Map<String, dynamic>;
+        request.response
+          ..statusCode = HttpStatus.ok
+          ..headers.contentType = ContentType.json
+          ..write(jsonEncode({
+            ...sampleRow1,
+            'jumlah_kamar': 0,
+          }));
+        await request.response.close();
+      };
+
+      final updated = await repository.updateJumlahKamar('uuid-1', 0);
+
+      expect(capturedMethod, 'PATCH');
+      expect(capturedUri?.path, '/rest/v1/kos');
+      expect(capturedUri?.queryParameters['id'], 'eq.uuid-1');
+      expect(capturedBody?['jumlah_kamar'], 0);
+      expect(capturedBody?['updated_at'], isA<String>());
+      expect(updated.jumlahKamar, 0);
+      expect(updated.isPenuh, isTrue);
+    });
+
+    test('updateJumlahKamar melempar ArgumentError jika jumlahKamar negatif',
+        () async {
+      await expectLater(
+        repository.updateJumlahKamar('uuid-1', -1),
+        throwsA(isA<ArgumentError>()),
+      );
+    });
+
+    test('updateJumlahKamar ditolak RLS (403) melempar PostgrestException',
+        () async {
+      requestHandler = (request) async {
+        request.response
+          ..statusCode = HttpStatus.forbidden
+          ..headers.contentType = ContentType.json
+          ..write(jsonEncode({
+            'code': '42501',
+            'message': 'new row violates row-level security policy',
+          }));
+        await request.response.close();
+      };
+
+      await expectLater(
+        repository.updateJumlahKamar('uuid-2', 5),
+        throwsA(isA<PostgrestException>()),
+      );
+    });
+  });
 }

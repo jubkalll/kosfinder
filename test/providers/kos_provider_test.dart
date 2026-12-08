@@ -11,11 +11,13 @@ import 'package:provider/provider.dart';
 class _FakeKosRepository extends KosRepository {
   Future<List<Kos>> Function() onFetchAll;
   Future<List<Kos>> Function(String ownerId)? onFetchByOwner;
+  Future<Kos> Function(String id, int jumlahKamar)? onUpdateJumlahKamar;
   Future<void> Function(String id)? onDelete;
 
   _FakeKosRepository(
     this.onFetchAll, {
     this.onFetchByOwner,
+    this.onUpdateJumlahKamar,
     this.onDelete,
   });
 
@@ -25,6 +27,12 @@ class _FakeKosRepository extends KosRepository {
   @override
   Future<List<Kos>> fetchByOwner(String ownerId) =>
       onFetchByOwner != null ? onFetchByOwner!(ownerId) : Future.value([]);
+
+  @override
+  Future<Kos> updateJumlahKamar(String id, int jumlahKamar) =>
+      onUpdateJumlahKamar != null
+          ? onUpdateJumlahKamar!(id, jumlahKamar)
+          : Future.value(_sampleKos(id: id, jumlahKamar: jumlahKamar));
 
   @override
   Future<void> delete(String id) =>
@@ -626,6 +634,67 @@ void main() {
       expect(success, isFalse);
       expect(provider.myItems, hasLength(1));
       expect(provider.items, hasLength(1));
+    });
+
+    test(
+        'updateJumlahKamar memperbarui myItems dan items serta mengembalikan true (T21)',
+        () async {
+      final repo = _FakeKosRepository(
+        () async => [_sampleKos(id: 'uuid-1', jumlahKamar: 3)],
+        onFetchByOwner: (_) async => [_sampleKos(id: 'uuid-1', jumlahKamar: 3)],
+        onUpdateJumlahKamar: (id, jumlahKamar) async =>
+            _sampleKos(id: id, jumlahKamar: jumlahKamar),
+      );
+      final provider = KosProvider(repository: repo);
+      await provider.loadKos();
+      await provider.loadMyKos('owner-1');
+
+      final success = await provider.updateJumlahKamar('uuid-1', 0);
+
+      expect(success, isTrue);
+      expect(provider.isUpdatingKamar('uuid-1'), isFalse);
+      expect(provider.myItems.first.jumlahKamar, 0);
+      expect(provider.myItems.first.isPenuh, isTrue);
+      expect(provider.items.first.jumlahKamar, 0);
+      expect(provider.items.first.isPenuh, isTrue);
+    });
+
+    test('updateJumlahKamar menolak angka negatif tanpa memanggil repository',
+        () async {
+      var called = false;
+      final repo = _FakeKosRepository(
+        () async => [_sampleKos(id: 'uuid-1', jumlahKamar: 1)],
+        onUpdateJumlahKamar: (id, jumlahKamar) async {
+          called = true;
+          return _sampleKos(id: id, jumlahKamar: jumlahKamar);
+        },
+      );
+      final provider = KosProvider(repository: repo);
+
+      final success = await provider.updateJumlahKamar('uuid-1', -1);
+
+      expect(success, isFalse);
+      expect(called, isFalse);
+    });
+
+    test(
+        'updateJumlahKamar mengembalikan false dan mereset isUpdatingKamar saat gagal',
+        () async {
+      final repo = _FakeKosRepository(
+        () async => [_sampleKos(id: 'uuid-1', jumlahKamar: 2)],
+        onFetchByOwner: (_) async => [_sampleKos(id: 'uuid-1', jumlahKamar: 2)],
+        onUpdateJumlahKamar: (_, _) async => throw Exception('Offline'),
+      );
+      final provider = KosProvider(repository: repo);
+      await provider.loadKos();
+      await provider.loadMyKos('owner-1');
+
+      final success = await provider.updateJumlahKamar('uuid-1', 5);
+
+      expect(success, isFalse);
+      expect(provider.isUpdatingKamar('uuid-1'), isFalse);
+      expect(provider.myItems.first.jumlahKamar, 2);
+      expect(provider.items.first.jumlahKamar, 2);
     });
   });
 }

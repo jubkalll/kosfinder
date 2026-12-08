@@ -540,5 +540,47 @@ void main() {
       expect(find.text('Kos A'), findsOneWidget);
       expect(find.text('Kos B'), findsOneWidget);
     });
+
+    testWidgets(
+        'menampilkan badge Tersedia hijau saat kamar > 0 dan badge Penuh merah saat kamar 0 (T22)',
+        (tester) async {
+      final provider = KosProvider(
+        repository: _FakeKosRepository(() async => [
+              _sampleKos(id: 'uuid-1', nama: 'Kos Melati', jumlahKamar: 3),
+              _sampleKos(id: 'uuid-2', nama: 'Kos Mawar', jumlahKamar: 0),
+            ]),
+      );
+
+      await tester.pumpWidget(_wrapWithProvider(provider));
+      await tester.pumpAndSettle();
+
+      final tersediaText = tester.widget<Text>(find.text('Tersedia'));
+      final penuhText = tester.widget<Text>(find.text('Penuh'));
+
+      expect(tersediaText.style?.color, Colors.green.shade700);
+      expect(penuhText.style?.color, Colors.red.shade700);
+
+      final tersediaContainer = tester.widget<Container>(
+        find.ancestor(
+          of: find.text('Tersedia'),
+          matching: find.byType(Container),
+        ).first,
+      );
+      final penuhContainer = tester.widget<Container>(
+        find.ancestor(
+          of: find.text('Penuh'),
+          matching: find.byType(Container),
+        ).first,
+      );
+
+      expect(
+        (tersediaContainer.decoration as BoxDecoration).color,
+        Colors.green.shade50,
+      );
+      expect(
+        (penuhContainer.decoration as BoxDecoration).color,
+        Colors.red.shade50,
+      );
+    });
   });
 }

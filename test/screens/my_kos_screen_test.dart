@@ -42,10 +42,12 @@ class _FakeAuthRepository extends AuthRepository {
 
 class _FakeKosRepository extends KosRepository {
   final Future<List<Kos>> Function(String ownerId)? onFetchByOwner;
+  final Future<Kos> Function(String id, int jumlahKamar)? onUpdateJumlahKamar;
   final Future<void> Function(String id)? onDelete;
 
   _FakeKosRepository({
     this.onFetchByOwner,
+    this.onUpdateJumlahKamar,
     this.onDelete,
   });
 
@@ -55,6 +57,12 @@ class _FakeKosRepository extends KosRepository {
   @override
   Future<List<Kos>> fetchByOwner(String ownerId) async =>
       onFetchByOwner != null ? onFetchByOwner!(ownerId) : const [];
+
+  @override
+  Future<Kos> updateJumlahKamar(String id, int jumlahKamar) async =>
+      onUpdateJumlahKamar != null
+          ? onUpdateJumlahKamar!(id, jumlahKamar)
+          : _sampleKos(id: id, jumlahKamar: jumlahKamar);
 
   @override
   Future<void> delete(String id) async {
@@ -226,6 +234,109 @@ void main() {
       expect(deletedIds, ['uuid-1']);
       expect(find.text('Kos Melati'), findsNothing);
       expect(find.text('Kos Mawar'), findsOneWidget);
+    });
+
+    testWidgets(
+        'tap +/- dan input angka mengubah jumlah kamar secara instan, set 0 menampilkan Penuh (T21)',
+        (tester) async {
+      final authProvider = AuthProvider(
+        repository: _FakeAuthRepository(),
+        listenAuthChanges: false,
+      );
+      final kosProvider = KosProvider(
+        repository: _FakeKosRepository(
+          onFetchByOwner: (_) async => [
+            _sampleKos(id: 'uuid-1', nama: 'Kos Melati', jumlahKamar: 1),
+          ],
+          onUpdateJumlahKamar: (id, jumlahKamar) async =>
+              _sampleKos(id: id, nama: 'Kos Melati', jumlahKamar: jumlahKamar),
+        ),
+      );
+
+      await tester.pumpWidget(
+        MultiProvider(
+          providers: [
+            ChangeNotifierProvider<AuthProvider>.value(value: authProvider),
+            ChangeNotifierProvider<KosProvider>.value(value: kosProvider),
+          ],
+          child: const MaterialApp(
+            home: MyKosScreen(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('1 kamar tersedia'), findsOneWidget);
+
+      // Tap + -> 2 kamar tersedia
+      await tester.tap(find.byTooltip('Tambah kamar'));
+      await tester.pumpAndSettle();
+      expect(find.text('2 kamar tersedia'), findsOneWidget);
+
+      // Tap label kamar -> input angka 0 -> "Penuh"
+      await tester.tap(find.text('2 kamar tersedia'));
+      await tester.pumpAndSettle();
+      expect(find.text('Ubah Jumlah Kamar'), findsOneWidget);
+
+      await tester.enterText(find.byType(TextFormField), '0');
+      await tester.tap(find.text('Simpan'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Penuh'), findsOneWidget);
+      expect(find.text('0 kamar tersedia'), findsNothing);
+
+      // Tombol kurang kamar nonaktif saat 0
+      final decrementButton = tester.widget<IconButton>(
+        find.ancestor(
+          of: find.byIcon(Icons.remove_circle_outline),
+          matching: find.byType(IconButton),
+        ),
+      );
+      expect(decrementButton.onPressed, isNull);
+
+      // Tap + dari 0 -> 1 kamar tersedia, lalu tap - -> kembali ke Penuh
+      await tester.tap(find.byTooltip('Tambah kamar'));
+      await tester.pumpAndSettle();
+      expect(find.text('1 kamar tersedia'), findsOneWidget);
+
+      await tester.tap(find.byTooltip('Kurangi kamar'));
+      await tester.pumpAndSettle();
+      expect(find.text('Penuh'), findsOneWidget);
+    });
+
+    testWidgets('menampilkan SnackBar error jika update jumlah kamar gagal (T21)',
+        (tester) async {
+      final authProvider = AuthProvider(
+        repository: _FakeAuthRepository(),
+        listenAuthChanges: false,
+      );
+      final kosProvider = KosProvider(
+        repository: _FakeKosRepository(
+          onFetchByOwner: (_) async => [
+            _sampleKos(id: 'uuid-1', nama: 'Kos Melati', jumlahKamar: 2),
+          ],
+          onUpdateJumlahKamar: (_, _) async => throw Exception('Offline'),
+        ),
+      );
+
+      await tester.pumpWidget(
+        MultiProvider(
+          providers: [
+            ChangeNotifierProvider<AuthProvider>.value(value: authProvider),
+            ChangeNotifierProvider<KosProvider>.value(value: kosProvider),
+          ],
+          child: const MaterialApp(
+            home: MyKosScreen(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byTooltip('Kurangi kamar'));
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('Gagal memperbarui jumlah kamar'), findsOneWidget);
+      expect(find.text('2 kamar tersedia'), findsOneWidget);
     });
   });
 }

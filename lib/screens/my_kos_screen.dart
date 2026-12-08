@@ -101,52 +101,11 @@ class _MyKosScreenState extends State<MyKosScreen> {
   }
 
   Future<void> _handleInputKamar(Kos kos) async {
-    final controller = TextEditingController(text: '${kos.jumlahKamar}');
-    final formKey = GlobalKey<FormState>();
-
     final newJumlah = await showDialog<int>(
       context: context,
-      builder: (dialogContext) {
-        return AlertDialog(
-          title: const Text('Ubah Jumlah Kamar'),
-          content: Form(
-            key: formKey,
-            child: TextFormField(
-              controller: controller,
-              autofocus: true,
-              keyboardType: TextInputType.number,
-              decoration: const InputDecoration(
-                labelText: 'Jumlah kamar tersedia',
-                hintText: '0 untuk status Penuh',
-              ),
-              validator: (value) {
-                final parsed = int.tryParse((value ?? '').trim());
-                if (parsed == null || parsed < 0) {
-                  return 'Masukkan angka minimal 0';
-                }
-                return null;
-              },
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(dialogContext).pop(),
-              child: const Text('Batal'),
-            ),
-            FilledButton(
-              onPressed: () {
-                if (formKey.currentState?.validate() != true) return;
-                final parsed = int.parse(controller.text.trim());
-                Navigator.of(dialogContext).pop(parsed);
-              },
-              child: const Text('Simpan'),
-            ),
-          ],
-        );
-      },
+      builder: (_) => _InputKamarDialog(initialJumlahKamar: kos.jumlahKamar),
     );
 
-    controller.dispose();
     if (!mounted || newJumlah == null || newJumlah == kos.jumlahKamar) return;
     await _handleUpdateKamar(kos, newJumlah);
   }
@@ -307,6 +266,72 @@ class _MyKosScreenState extends State<MyKosScreen> {
         tooltip: 'Tambah Kos',
         child: const Icon(Icons.add),
       ),
+    );
+  }
+}
+
+class _InputKamarDialog extends StatefulWidget {
+  final int initialJumlahKamar;
+
+  const _InputKamarDialog({required this.initialJumlahKamar});
+
+  @override
+  State<_InputKamarDialog> createState() => _InputKamarDialogState();
+}
+
+class _InputKamarDialogState extends State<_InputKamarDialog> {
+  late final TextEditingController _controller;
+  final _formKey = GlobalKey<FormState>();
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = TextEditingController(text: '${widget.initialJumlahKamar}');
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Ubah Jumlah Kamar'),
+      content: Form(
+        key: _formKey,
+        child: TextFormField(
+          controller: _controller,
+          autofocus: true,
+          keyboardType: TextInputType.number,
+          decoration: const InputDecoration(
+            labelText: 'Jumlah kamar tersedia',
+            hintText: '0 untuk status Penuh',
+          ),
+          validator: (value) {
+            final parsed = int.tryParse((value ?? '').trim());
+            if (parsed == null || parsed < 0) {
+              return 'Masukkan angka minimal 0';
+            }
+            return null;
+          },
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Batal'),
+        ),
+        FilledButton(
+          onPressed: () {
+            if (_formKey.currentState?.validate() != true) return;
+            final parsed = int.parse(_controller.text.trim());
+            Navigator.of(context).pop(parsed);
+          },
+          child: const Text('Simpan'),
+        ),
+      ],
     );
   }
 }
