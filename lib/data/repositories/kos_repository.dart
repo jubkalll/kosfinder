@@ -69,6 +69,32 @@ class KosRepository {
     return Kos.fromJson(row);
   }
 
+  /// Memperbarui hanya `jumlah_kamar` pada listing kos dengan [id].
+  ///
+  /// Melempar [ArgumentError] jika [jumlahKamar] bernilai negatif, dan
+  /// [PostgrestException] jika ditolak RLS atau terjadi error database.
+  Future<Kos> updateJumlahKamar(String id, int jumlahKamar) async {
+    if (jumlahKamar < 0) {
+      throw ArgumentError.value(
+        jumlahKamar,
+        'jumlahKamar',
+        'Jumlah kamar tidak boleh negatif',
+      );
+    }
+
+    final row = await _supabase
+        .from('kos')
+        .update({
+          'jumlah_kamar': jumlahKamar,
+          'updated_at': DateTime.now().toUtc().toIso8601String(),
+        })
+        .eq('id', id)
+        .select()
+        .single();
+
+    return Kos.fromJson(row);
+  }
+
   /// Menghapus listing kos berdasarkan [id].
   ///
   /// Menggunakan `.select().single()` agar penolakan RLS (0 baris terhapus)

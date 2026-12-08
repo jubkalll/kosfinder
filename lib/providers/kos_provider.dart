@@ -30,6 +30,7 @@ class KosProvider extends ChangeNotifier {
   List<Kos> _myItems = const [];
   bool _isMyKosLoading = false;
   String? _myKosErrorMessage;
+  final Set<String> _updatingKamarIds = {};
 
   /// Daftar kos yang ditampilkan setelah menerapkan filter area, harga, dan fasilitas.
   List<Kos> get items {
@@ -88,6 +89,9 @@ class KosProvider extends ChangeNotifier {
 
   /// Pesan error terakhir saat memuat daftar kos milik pemilik.
   String? get myKosErrorMessage => _myKosErrorMessage;
+
+  /// Apakah jumlah kamar untuk kos dengan [id] sedang diperbarui.
+  bool isUpdatingKamar(String id) => _updatingKamarIds.contains(id);
 
   /// Memperbarui kata kunci pencarian area (case-insensitive).
   void setAreaQuery(String query) {
@@ -152,6 +156,36 @@ class KosProvider extends ChangeNotifier {
           'Gagal memuat daftar kos Anda. Periksa koneksi internet Anda.';
     } finally {
       _isMyKosLoading = false;
+      notifyListeners();
+    }
+  }
+
+  /// Memperbarui jumlah kamar tersedia pada kos dengan [id] melalui [KosRepository].
+  ///
+  /// Mengembalikan `true` jika berhasil dan memperbarui state lokal (`_myItems`
+  /// dan `_allItems`), atau `false` jika [jumlahKamar] negatif, sedang diproses,
+  /// atau gagal (mis. offline / ditolak RLS).
+  Future<bool> updateJumlahKamar(String id, int jumlahKamar) async {
+    if (jumlahKamar < 0 || _updatingKamarIds.contains(id)) {
+      return false;
+    }
+
+    _updatingKamarIds.add(id);
+    notifyListeners();
+
+    try {
+      final updated = await _repository.updateJumlahKamar(id, jumlahKamar);
+      _myItems = List.unmodifiable(
+        _myItems.map((kos) => kos.id == id ? updated : kos),
+      );
+      _allItems = List.unmodifiable(
+        _allItems.map((kos) => kos.id == id ? updated : kos),
+      );
+      return true;
+    } catch (_) {
+      return false;
+    } finally {
+      _updatingKamarIds.remove(id);
       notifyListeners();
     }
   }

@@ -81,6 +81,76 @@ class _MyKosScreenState extends State<MyKosScreen> {
     }
   }
 
+  Future<void> _handleUpdateKamar(Kos kos, int newJumlahKamar) async {
+    if (newJumlahKamar < 0) return;
+
+    final success = await context
+        .read<KosProvider>()
+        .updateJumlahKamar(kos.id, newJumlahKamar);
+    if (!mounted) return;
+
+    if (!success) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Gagal memperbarui jumlah kamar. Periksa koneksi atau hak akses Anda.',
+          ),
+        ),
+      );
+    }
+  }
+
+  Future<void> _handleInputKamar(Kos kos) async {
+    final controller = TextEditingController(text: '${kos.jumlahKamar}');
+    final formKey = GlobalKey<FormState>();
+
+    final newJumlah = await showDialog<int>(
+      context: context,
+      builder: (dialogContext) {
+        return AlertDialog(
+          title: const Text('Ubah Jumlah Kamar'),
+          content: Form(
+            key: formKey,
+            child: TextFormField(
+              controller: controller,
+              autofocus: true,
+              keyboardType: TextInputType.number,
+              decoration: const InputDecoration(
+                labelText: 'Jumlah kamar tersedia',
+                hintText: '0 untuk status Penuh',
+              ),
+              validator: (value) {
+                final parsed = int.tryParse((value ?? '').trim());
+                if (parsed == null || parsed < 0) {
+                  return 'Masukkan angka minimal 0';
+                }
+                return null;
+              },
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(),
+              child: const Text('Batal'),
+            ),
+            FilledButton(
+              onPressed: () {
+                if (formKey.currentState?.validate() != true) return;
+                final parsed = int.parse(controller.text.trim());
+                Navigator.of(dialogContext).pop(parsed);
+              },
+              child: const Text('Simpan'),
+            ),
+          ],
+        );
+      },
+    );
+
+    controller.dispose();
+    if (!mounted || newJumlah == null || newJumlah == kos.jumlahKamar) return;
+    await _handleUpdateKamar(kos, newJumlah);
+  }
+
   Future<void> _handleDeleteKos(Kos kos) async {
     if (widget.onDeleteKos != null) {
       widget.onDeleteKos!(kos);
@@ -215,8 +285,15 @@ class _MyKosScreenState extends State<MyKosScreen> {
               separatorBuilder: (_, _) => const SizedBox(height: 12),
               itemBuilder: (context, index) {
                 final kos = kosProvider.myItems[index];
+                final isUpdatingKamar = kosProvider.isUpdatingKamar(kos.id);
                 return _MyKosCard(
                   kos: kos,
+                  isUpdatingKamar: isUpdatingKamar,
+                  onDecrementKamar: () =>
+                      _handleUpdateKamar(kos, kos.jumlahKamar - 1),
+                  onIncrementKamar: () =>
+                      _handleUpdateKamar(kos, kos.jumlahKamar + 1),
+                  onTapKamar: () => _handleInputKamar(kos),
                   onEdit: () => _handleEditKos(kos),
                   onDelete: () => _handleDeleteKos(kos),
                 );
@@ -236,11 +313,19 @@ class _MyKosScreenState extends State<MyKosScreen> {
 
 class _MyKosCard extends StatelessWidget {
   final Kos kos;
+  final bool isUpdatingKamar;
+  final VoidCallback onDecrementKamar;
+  final VoidCallback onIncrementKamar;
+  final VoidCallback onTapKamar;
   final VoidCallback onEdit;
   final VoidCallback onDelete;
 
   const _MyKosCard({
     required this.kos,
+    required this.isUpdatingKamar,
+    required this.onDecrementKamar,
+    required this.onIncrementKamar,
+    required this.onTapKamar,
     required this.onEdit,
     required this.onDelete,
   });
@@ -290,14 +375,63 @@ class _MyKosCard extends StatelessWidget {
                       fontWeight: FontWeight.w600,
                     ),
                   ),
-                  const SizedBox(height: 4),
-                  Text(
-                    kamarLabel,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: kos.isPenuh
-                          ? theme.colorScheme.error
-                          : theme.colorScheme.primary,
-                    ),
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      IconButton(
+                        onPressed: isUpdatingKamar || kos.jumlahKamar <= 0
+                            ? null
+                            : onDecrementKamar,
+                        icon: const Icon(Icons.remove_circle_outline),
+                        tooltip: 'Kurangi kamar',
+                        visualDensity: VisualDensity.compact,
+                        padding: EdgeInsets.zero,
+                        constraints: const BoxConstraints(
+                          minWidth: 32,
+                          minHeight: 32,
+                        ),
+                      ),
+                      const SizedBox(width: 4),
+                      InkWell(
+                        onTap: isUpdatingKamar ? null : onTapKamar,
+                        borderRadius: BorderRadius.circular(6),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 4,
+                          ),
+                          child: Text(
+                            kamarLabel,
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: kos.isPenuh
+                                  ? theme.colorScheme.error
+                                  : theme.colorScheme.primary,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 4),
+                      IconButton(
+                        onPressed: isUpdatingKamar ? null : onIncrementKamar,
+                        icon: const Icon(Icons.add_circle_outline),
+                        tooltip: 'Tambah kamar',
+                        visualDensity: VisualDensity.compact,
+                        padding: EdgeInsets.zero,
+                        constraints: const BoxConstraints(
+                          minWidth: 32,
+                          minHeight: 32,
+                        ),
+                      ),
+                      if (isUpdatingKamar) ...[
+                        const SizedBox(width: 8),
+                        const SizedBox(
+                          width: 14,
+                          height: 14,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        ),
+                      ],
+                    ],
                   ),
                 ],
               ),
