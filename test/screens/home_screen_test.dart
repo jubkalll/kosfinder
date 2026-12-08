@@ -24,6 +24,7 @@ Kos _sampleKos({
   String area = 'Singaraja',
   int harga = 800000,
   int jumlahKamar = 3,
+  List<String> fasilitas = const ['Wi-Fi', 'AC'],
 }) {
   return Kos(
     id: id,
@@ -32,7 +33,7 @@ Kos _sampleKos({
     area: area,
     harga: harga,
     jumlahKamar: jumlahKamar,
-    fasilitas: const ['Wi-Fi', 'AC'],
+    fasilitas: fasilitas,
     deskripsi: 'Dekat kampus.',
     noWhatsapp: '081234567890',
   );
@@ -413,6 +414,131 @@ void main() {
       expect(find.text('Masukkan angka harga yang valid'), findsOneWidget);
       expect(find.byType(AlertDialog), findsOneWidget);
       expect(provider.maxHarga, isNull);
+    });
+
+    testWidgets(
+        'pilih fasilitas Wi-Fi + AC hanya menampilkan kos dengan keduanya (US04-AC1)',
+        (WidgetTester tester) async {
+      final provider = KosProvider(
+        repository: _FakeKosRepository(() async => [
+              _sampleKos(
+                id: 'uuid-1',
+                nama: 'Kos A',
+                fasilitas: const ['Wi-Fi', 'AC'],
+              ),
+              _sampleKos(
+                id: 'uuid-2',
+                nama: 'Kos B',
+                fasilitas: const ['Wi-Fi'],
+              ),
+            ]),
+      );
+
+      await tester.pumpWidget(_wrapWithProvider(provider));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Fasilitas'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Wi-Fi'));
+      await tester.tap(find.text('AC'));
+      await tester.pump();
+      await tester.tap(find.text('Terapkan'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Fasilitas (2)'), findsOneWidget);
+      expect(find.text('Kos A'), findsOneWidget);
+      expect(find.text('Kos B'), findsNothing);
+    });
+
+    testWidgets(
+        'filter fasilitas tanpa hasil menampilkan "Tidak ada kos ditemukan" (US04-AC2)',
+        (WidgetTester tester) async {
+      final provider = KosProvider(
+        repository: _FakeKosRepository(() async => [
+              _sampleKos(
+                id: 'uuid-1',
+                nama: 'Kos A',
+                fasilitas: const ['Wi-Fi'],
+              ),
+            ]),
+      );
+
+      await tester.pumpWidget(_wrapWithProvider(provider));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Fasilitas'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Wi-Fi'));
+      await tester.tap(find.text('AC'));
+      await tester.pump();
+      await tester.tap(find.text('Terapkan'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Tidak ada kos ditemukan'), findsOneWidget);
+      expect(find.text('Belum ada kos tersedia'), findsNothing);
+      expect(find.text('Kos A'), findsNothing);
+    });
+
+    testWidgets(
+        'reset dan ikon hapus pada chip filter fasilitas mengembalikan semua kos',
+        (WidgetTester tester) async {
+      final provider = KosProvider(
+        repository: _FakeKosRepository(() async => [
+              _sampleKos(
+                id: 'uuid-1',
+                nama: 'Kos A',
+                fasilitas: const ['Wi-Fi', 'AC'],
+              ),
+              _sampleKos(
+                id: 'uuid-2',
+                nama: 'Kos B',
+                fasilitas: const ['Wi-Fi'],
+              ),
+            ]),
+      );
+
+      await tester.pumpWidget(_wrapWithProvider(provider));
+      await tester.pumpAndSettle();
+
+      // Pilih Wi-Fi + AC via dialog lalu terapkan.
+      await tester.tap(find.text('Fasilitas'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Wi-Fi'));
+      await tester.tap(find.text('AC'));
+      await tester.pump();
+      await tester.tap(find.text('Terapkan'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Kos B'), findsNothing);
+
+      // Hapus langsung dari ikon hapus chip.
+      await tester.tap(find.byTooltip('Hapus filter fasilitas'));
+      await tester.pump();
+
+      expect(provider.selectedFasilitas, isEmpty);
+      expect(find.text('Fasilitas'), findsOneWidget);
+      expect(find.text('Kos A'), findsOneWidget);
+      expect(find.text('Kos B'), findsOneWidget);
+
+      // Pilih lagi lalu reset dari dalam dialog.
+      await tester.tap(find.text('Fasilitas'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('AC'));
+      await tester.pump();
+      await tester.tap(find.text('Terapkan'));
+      await tester.pumpAndSettle();
+      expect(find.text('Kos B'), findsNothing);
+
+      await tester.tap(find.text('Fasilitas (1)'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Reset'));
+      await tester.pumpAndSettle();
+
+      expect(provider.selectedFasilitas, isEmpty);
+      expect(find.text('Kos A'), findsOneWidget);
+      expect(find.text('Kos B'), findsOneWidget);
     });
   });
 }

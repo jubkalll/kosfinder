@@ -23,6 +23,7 @@ Kos _sampleKos({
   String area = 'Singaraja',
   int harga = 800000,
   int jumlahKamar = 3,
+  List<String> fasilitas = const ['Wi-Fi', 'AC'],
 }) {
   return Kos(
     id: id,
@@ -31,7 +32,7 @@ Kos _sampleKos({
     area: area,
     harga: harga,
     jumlahKamar: jumlahKamar,
-    fasilitas: const ['Wi-Fi', 'AC'],
+    fasilitas: fasilitas,
     deskripsi: 'Dekat kampus.',
     noWhatsapp: '081234567890',
   );
@@ -342,6 +343,122 @@ void main() {
 
       await provider.loadKos();
       expect(provider.items.map((k) => k.id), ['uuid-1']);
+    });
+
+    test('setSelectedFasilitas menyaring kos dengan logika AND (US04-AC1)',
+        () async {
+      final repo = _FakeKosRepository(() async => [
+            _sampleKos(
+              id: 'uuid-1',
+              nama: 'Kos A',
+              fasilitas: const ['Wi-Fi', 'AC'],
+            ),
+            _sampleKos(
+              id: 'uuid-2',
+              nama: 'Kos B',
+              fasilitas: const ['Wi-Fi'],
+            ),
+            _sampleKos(
+              id: 'uuid-3',
+              nama: 'Kos C',
+              fasilitas: const ['AC', 'Wi-Fi', 'Kasur'],
+            ),
+          ]);
+      final provider = KosProvider(repository: repo);
+      await provider.loadKos();
+
+      expect(provider.selectedFasilitas, isEmpty);
+      expect(provider.isFiltered, isFalse);
+
+      provider.setSelectedFasilitas(['Wi-Fi', 'AC']);
+
+      expect(provider.selectedFasilitas, {'Wi-Fi', 'AC'});
+      expect(provider.isFiltered, isTrue);
+      expect(provider.items.map((k) => k.id), ['uuid-1', 'uuid-3']);
+    });
+
+    test('setSelectedFasilitas mengembalikan list kosong jika tidak ada kombinasi yang cocok (US04-AC2)',
+        () async {
+      final repo = _FakeKosRepository(() async => [
+            _sampleKos(
+              id: 'uuid-1',
+              nama: 'Kos A',
+              fasilitas: const ['Wi-Fi', 'AC'],
+            ),
+          ]);
+      final provider = KosProvider(repository: repo);
+      await provider.loadKos();
+
+      provider.setSelectedFasilitas(['Wi-Fi', 'Parkir Motor']);
+
+      expect(provider.isFiltered, isTrue);
+      expect(provider.hasData, isTrue);
+      expect(provider.items, isEmpty);
+    });
+
+    test('setSelectedFasilitas bekerja bersamaan dengan areaQuery dan maxHarga (logika AND)',
+        () async {
+      final repo = _FakeKosRepository(() async => [
+            _sampleKos(
+              id: 'uuid-1',
+              nama: 'Kos Cocok',
+              area: 'Singaraja',
+              harga: 900000,
+              fasilitas: const ['Wi-Fi', 'AC'],
+            ),
+            _sampleKos(
+              id: 'uuid-2',
+              nama: 'Kos Mahal',
+              area: 'Singaraja',
+              harga: 1500000,
+              fasilitas: const ['Wi-Fi', 'AC'],
+            ),
+            _sampleKos(
+              id: 'uuid-3',
+              nama: 'Kos Beda Area',
+              area: 'Denpasar',
+              harga: 800000,
+              fasilitas: const ['Wi-Fi', 'AC'],
+            ),
+            _sampleKos(
+              id: 'uuid-4',
+              nama: 'Kos Kurang Fasilitas',
+              area: 'Singaraja',
+              harga: 800000,
+              fasilitas: const ['Wi-Fi'],
+            ),
+          ]);
+      final provider = KosProvider(repository: repo);
+      await provider.loadKos();
+
+      provider.setAreaQuery('singaraja');
+      provider.setMaxHarga(1000000);
+      provider.setSelectedFasilitas(['Wi-Fi', 'AC']);
+
+      expect(provider.items.map((k) => k.id), ['uuid-1']);
+    });
+
+    test('setSelectedFasilitas dengan set sama tidak memicu notifyListeners ulang dan kosong memulihkan data',
+        () async {
+      final repo = _FakeKosRepository(() async => [
+            _sampleKos(id: 'uuid-1', fasilitas: const ['Wi-Fi']),
+            _sampleKos(id: 'uuid-2', fasilitas: const ['AC']),
+          ]);
+      final provider = KosProvider(repository: repo);
+      await provider.loadKos();
+
+      var notifyCount = 0;
+      provider.addListener(() => notifyCount++);
+
+      provider.setSelectedFasilitas(['Wi-Fi']);
+      provider.setSelectedFasilitas(['Wi-Fi']);
+      expect(notifyCount, 1);
+      expect(provider.items.map((k) => k.id), ['uuid-1']);
+
+      provider.setSelectedFasilitas(const []);
+      expect(notifyCount, 2);
+      expect(provider.isFiltered, isFalse);
+      expect(provider.items, hasLength(2));
     });
   });
 

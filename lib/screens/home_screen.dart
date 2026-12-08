@@ -1,4 +1,6 @@
 // ignore: deprecated_member_use
+import 'package:flutter/foundation.dart';
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -23,7 +25,7 @@ String formatRupiah(int nominal) {
   return '${isNegative ? '-' : ''}Rp${buffer.toString()}';
 }
 
-/// Halaman utama pencari yang menampilkan daftar semua kos (US01, US02, US03).
+/// Halaman utama pencari yang menampilkan daftar semua kos (US01, US02, US03, US04).
 class HomeScreen extends StatefulWidget {
   final ValueChanged<Kos>? onTapKos;
 
@@ -68,6 +70,19 @@ class _HomeScreenState extends State<HomeScreen> {
     provider.setMaxHarga(result.value);
   }
 
+  Future<void> _showFasilitasDialog(
+    BuildContext context,
+    Set<String> currentSelected,
+  ) async {
+    final provider = context.read<KosProvider>();
+    final result = await showDialog<Set<String>>(
+      context: context,
+      builder: (_) => _FasilitasDialog(initialSelected: currentSelected),
+    );
+    if (!mounted || result == null) return;
+    provider.setSelectedFasilitas(result);
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -85,14 +100,26 @@ class _HomeScreenState extends State<HomeScreen> {
               context.read<KosProvider>().setAreaQuery('');
             },
           ),
-          Selector<KosProvider, int?>(
-            selector: (_, provider) => provider.maxHarga,
-            builder: (context, maxHarga, _) {
+          Selector<KosProvider, ({int? maxHarga, Set<String> fasilitas})>(
+            selector: (_, provider) => (
+              maxHarga: provider.maxHarga,
+              fasilitas: provider.selectedFasilitas,
+            ),
+            shouldRebuild: (prev, next) =>
+                prev.maxHarga != next.maxHarga ||
+                !setEquals(prev.fasilitas, next.fasilitas),
+            builder: (context, filter, _) {
               return _FilterBar(
-                maxHarga: maxHarga,
-                onTapMaxHarga: () => _showMaxHargaDialog(context, maxHarga),
+                maxHarga: filter.maxHarga,
+                selectedFasilitas: filter.fasilitas,
+                onTapMaxHarga: () =>
+                    _showMaxHargaDialog(context, filter.maxHarga),
                 onClearMaxHarga: () =>
                     context.read<KosProvider>().setMaxHarga(null),
+                onTapFasilitas: () =>
+                    _showFasilitasDialog(context, filter.fasilitas),
+                onClearFasilitas: () =>
+                    context.read<KosProvider>().setSelectedFasilitas(const []),
               );
             },
           ),
@@ -147,18 +174,25 @@ class _HomeScreenState extends State<HomeScreen> {
 
 class _FilterBar extends StatelessWidget {
   final int? maxHarga;
+  final Set<String> selectedFasilitas;
   final VoidCallback onTapMaxHarga;
   final VoidCallback onClearMaxHarga;
+  final VoidCallback onTapFasilitas;
+  final VoidCallback onClearFasilitas;
 
   const _FilterBar({
     required this.maxHarga,
+    required this.selectedFasilitas,
     required this.onTapMaxHarga,
     required this.onClearMaxHarga,
+    required this.onTapFasilitas,
+    required this.onClearFasilitas,
   });
 
   @override
   Widget build(BuildContext context) {
-    final isActive = maxHarga != null;
+    final isHargaActive = maxHarga != null;
+    final isFasilitasActive = selectedFasilitas.isNotEmpty;
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
       child: Align(
@@ -170,16 +204,93 @@ class _FilterBar extends StatelessWidget {
             InputChip(
               avatar: const Icon(Icons.payments_outlined, size: 18),
               label: Text(
-                isActive ? 'Maks ${formatRupiah(maxHarga!)}' : 'Harga maks',
+                isHargaActive
+                    ? 'Maks ${formatRupiah(maxHarga!)}'
+                    : 'Harga maks',
               ),
-              selected: isActive,
+              selected: isHargaActive,
               onPressed: onTapMaxHarga,
-              onDeleted: isActive ? onClearMaxHarga : null,
+              onDeleted: isHargaActive ? onClearMaxHarga : null,
               deleteButtonTooltipMessage: 'Hapus filter harga',
+            ),
+            InputChip(
+              avatar: const Icon(Icons.checklist_outlined, size: 18),
+              label: Text(
+                isFasilitasActive
+                    ? 'Fasilitas (${selectedFasilitas.length})'
+                    : 'Fasilitas',
+              ),
+              selected: isFasilitasActive,
+              onPressed: onTapFasilitas,
+              onDeleted: isFasilitasActive ? onClearFasilitas : null,
+              deleteButtonTooltipMessage: 'Hapus filter fasilitas',
             ),
           ],
         ),
       ),
+    );
+  }
+}
+
+class _FasilitasDialog extends StatefulWidget {
+  final Set<String> initialSelected;
+
+  const _FasilitasDialog({required this.initialSelected});
+
+  @override
+  State<_FasilitasDialog> createState() => _FasilitasDialogState();
+}
+
+class _FasilitasDialogState extends State<_FasilitasDialog> {
+  late final Set<String> _selected;
+
+  @override
+  void initState() {
+    super.initState();
+    _selected = Set<String>.from(widget.initialSelected);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Filter Fasilitas'),
+      content: SingleChildScrollView(
+        child: Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: daftarFasilitas.map((fasilitas) {
+            return FilterChip(
+              label: Text(fasilitas),
+              selected: _selected.contains(fasilitas),
+              onSelected: (isSelected) {
+                setState(() {
+                  if (isSelected) {
+                    _selected.add(fasilitas);
+                  } else {
+                    _selected.remove(fasilitas);
+                  }
+                });
+              },
+            );
+          }).toList(),
+        ),
+      ),
+      actions: [
+        if (widget.initialSelected.isNotEmpty)
+          TextButton(
+            onPressed: () => Navigator.of(context).pop<Set<String>>(const {}),
+            child: const Text('Reset'),
+          ),
+        TextButton(
+          onPressed: () => Navigator.of(context).pop<Set<String>>(),
+          child: const Text('Batal'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.of(context)
+              .pop<Set<String>>(Set<String>.unmodifiable(_selected)),
+          child: const Text('Terapkan'),
+        ),
+      ],
     );
   }
 }

@@ -3,7 +3,17 @@ import 'package:flutter/foundation.dart';
 import '../data/models/kos.dart';
 import '../data/repositories/kos_repository.dart';
 
-/// Provider state daftar kos untuk halaman utama (US01, US02, US03).
+/// Daftar tetap fasilitas kos yang tersedia untuk filter dan form (PRD §3).
+const List<String> daftarFasilitas = [
+  'Wi-Fi',
+  'AC',
+  'Kamar Mandi Dalam',
+  'Kasur',
+  'Lemari',
+  'Parkir Motor',
+];
+
+/// Provider state daftar kos untuk halaman utama (US01, US02, US03, US04).
 class KosProvider extends ChangeNotifier {
   final KosRepository _repository;
 
@@ -13,19 +23,28 @@ class KosProvider extends ChangeNotifier {
   List<Kos> _allItems = const [];
   String _areaQuery = '';
   int? _maxHarga;
+  Set<String> _selectedFasilitas = const {};
   bool _isLoading = false;
   String? _errorMessage;
 
-  /// Daftar kos yang ditampilkan setelah menerapkan filter area dan harga maksimal.
+  /// Daftar kos yang ditampilkan setelah menerapkan filter area, harga, dan fasilitas.
   List<Kos> get items {
     final query = _areaQuery.trim().toLowerCase();
-    if (query.isEmpty && _maxHarga == null) return _allItems;
+    if (query.isEmpty && _maxHarga == null && _selectedFasilitas.isEmpty) {
+      return _allItems;
+    }
+    final requiredFasilitas =
+        _selectedFasilitas.map((f) => f.toLowerCase()).toSet();
     return List.unmodifiable(
       _allItems.where((kos) {
         final matchesArea =
             query.isEmpty || kos.area.toLowerCase().contains(query);
         final matchesHarga = _maxHarga == null || kos.harga <= _maxHarga!;
-        return matchesArea && matchesHarga;
+        final kosFasilitas =
+            kos.fasilitas.map((f) => f.trim().toLowerCase()).toSet();
+        final matchesFasilitas = requiredFasilitas.isEmpty ||
+            requiredFasilitas.every(kosFasilitas.contains);
+        return matchesArea && matchesHarga && matchesFasilitas;
       }),
     );
   }
@@ -36,8 +55,14 @@ class KosProvider extends ChangeNotifier {
   /// Batas harga maksimal per bulan yang sedang aktif (`null` jika tidak disaring).
   int? get maxHarga => _maxHarga;
 
-  /// Apakah ada filter pencarian atau harga yang sedang aktif.
-  bool get isFiltered => _areaQuery.trim().isNotEmpty || _maxHarga != null;
+  /// Kumpulan fasilitas yang dipilih untuk filter (logika AND).
+  Set<String> get selectedFasilitas => _selectedFasilitas;
+
+  /// Apakah ada filter pencarian, harga, atau fasilitas yang sedang aktif.
+  bool get isFiltered =>
+      _areaQuery.trim().isNotEmpty ||
+      _maxHarga != null ||
+      _selectedFasilitas.isNotEmpty;
 
   /// Apakah terdapat data kos yang berhasil dimuat (sebelum filter).
   bool get hasData => _allItems.isNotEmpty;
@@ -60,6 +85,16 @@ class KosProvider extends ChangeNotifier {
     final normalized = (maxHarga != null && maxHarga < 0) ? null : maxHarga;
     if (_maxHarga == normalized) return;
     _maxHarga = normalized;
+    notifyListeners();
+  }
+
+  /// Memperbarui daftar fasilitas yang dipilih untuk filter (logika AND).
+  void setSelectedFasilitas(Iterable<String> fasilitas) {
+    final normalized = Set<String>.unmodifiable(
+      fasilitas.map((e) => e.trim()).where((e) => e.isNotEmpty),
+    );
+    if (setEquals(_selectedFasilitas, normalized)) return;
+    _selectedFasilitas = normalized;
     notifyListeners();
   }
 
