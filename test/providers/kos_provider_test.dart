@@ -20,13 +20,14 @@ class _FakeKosRepository extends KosRepository {
 Kos _sampleKos({
   String id = 'uuid-1',
   String nama = 'Kos Melati',
+  String area = 'Singaraja',
   int jumlahKamar = 3,
 }) {
   return Kos(
     id: id,
     ownerId: 'owner-1',
     nama: nama,
-    area: 'Singaraja',
+    area: area,
     harga: 800000,
     jumlahKamar: jumlahKamar,
     fasilitas: const ['Wi-Fi', 'AC'],
@@ -150,6 +151,89 @@ void main() {
       await Future.wait([first, second]);
 
       expect(callCount, 1);
+    });
+
+    test('setAreaQuery menyaring kos berdasarkan area secara case-insensitive (US02-AC1)',
+        () async {
+      final repo = _FakeKosRepository(() async => [
+            _sampleKos(id: 'uuid-1', nama: 'Kos Melati', area: 'Singaraja'),
+            _sampleKos(id: 'uuid-2', nama: 'Kos Mawar', area: 'Denpasar'),
+            _sampleKos(
+              id: 'uuid-3',
+              nama: 'Kos Kenanga',
+              area: 'Jl. Udayana, SINGARAJA',
+            ),
+          ]);
+      final provider = KosProvider(repository: repo);
+      await provider.loadKos();
+
+      expect(provider.areaQuery, '');
+      expect(provider.isFiltered, isFalse);
+      expect(provider.items, hasLength(3));
+
+      provider.setAreaQuery('singaraja');
+
+      expect(provider.areaQuery, 'singaraja');
+      expect(provider.isFiltered, isTrue);
+      expect(provider.items.map((k) => k.id), ['uuid-1', 'uuid-3']);
+    });
+
+    test('setAreaQuery mengembalikan list kosong jika tidak ada area yang cocok (US02-AC2)',
+        () async {
+      final repo = _FakeKosRepository(() async => [
+            _sampleKos(id: 'uuid-1', nama: 'Kos Melati', area: 'Singaraja'),
+          ]);
+      final provider = KosProvider(repository: repo);
+      await provider.loadKos();
+
+      provider.setAreaQuery('ubud');
+
+      expect(provider.isFiltered, isTrue);
+      expect(provider.hasData, isTrue);
+      expect(provider.items, isEmpty);
+    });
+
+    test('setAreaQuery memangkas spasi dan memulihkan semua kos saat dikosongkan',
+        () async {
+      final repo = _FakeKosRepository(() async => [
+            _sampleKos(id: 'uuid-1', nama: 'Kos Melati', area: 'Singaraja'),
+            _sampleKos(id: 'uuid-2', nama: 'Kos Mawar', area: 'Denpasar'),
+          ]);
+      final provider = KosProvider(repository: repo);
+      await provider.loadKos();
+
+      provider.setAreaQuery('  denpasar  ');
+      expect(provider.isFiltered, isTrue);
+      expect(provider.items.map((k) => k.id), ['uuid-2']);
+
+      provider.setAreaQuery('   ');
+      expect(provider.isFiltered, isFalse);
+      expect(provider.items, hasLength(2));
+    });
+
+    test('setAreaQuery dengan nilai sama tidak memicu notifyListeners ulang',
+        () async {
+      final provider = KosProvider(repository: _FakeKosRepository(() async => []));
+      var notifyCount = 0;
+      provider.addListener(() => notifyCount++);
+
+      provider.setAreaQuery('singaraja');
+      provider.setAreaQuery('singaraja');
+
+      expect(notifyCount, 1);
+    });
+
+    test('loadKos mempertahankan filter areaQuery yang aktif', () async {
+      final repo = _FakeKosRepository(() async => [
+            _sampleKos(id: 'uuid-1', nama: 'Kos Melati', area: 'Singaraja'),
+            _sampleKos(id: 'uuid-2', nama: 'Kos Mawar', area: 'Denpasar'),
+          ]);
+      final provider = KosProvider(repository: repo);
+      provider.setAreaQuery('singaraja');
+
+      await provider.loadKos();
+
+      expect(provider.items.map((k) => k.id), ['uuid-1']);
     });
   });
 

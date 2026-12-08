@@ -23,7 +23,7 @@ String formatRupiah(int nominal) {
   return '${isNegative ? '-' : ''}Rp${buffer.toString()}';
 }
 
-/// Halaman utama pencari yang menampilkan daftar semua kos (US01).
+/// Halaman utama pencari yang menampilkan daftar semua kos (US01, US02).
 class HomeScreen extends StatefulWidget {
   final ValueChanged<Kos>? onTapKos;
 
@@ -34,13 +34,25 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> {
+  final TextEditingController _searchController = TextEditingController();
+
   @override
   void initState() {
     super.initState();
+    final initialQuery = context.read<KosProvider>().areaQuery;
+    if (initialQuery.isNotEmpty) {
+      _searchController.text = initialQuery;
+    }
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       context.read<KosProvider>().loadKos();
     });
+  }
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
   }
 
   @override
@@ -49,40 +61,102 @@ class _HomeScreenState extends State<HomeScreen> {
       appBar: AppBar(
         title: const Text('KosFinder'),
       ),
-      body: Consumer<KosProvider>(
-        builder: (context, provider, _) {
-          if (provider.isLoading && provider.items.isEmpty) {
-            return const Center(child: CircularProgressIndicator());
-          }
+      body: Column(
+        children: [
+          _AreaSearchBar(
+            controller: _searchController,
+            onChanged: (value) =>
+                context.read<KosProvider>().setAreaQuery(value),
+            onClear: () {
+              _searchController.clear();
+              context.read<KosProvider>().setAreaQuery('');
+            },
+          ),
+          Expanded(
+            child: Consumer<KosProvider>(
+              builder: (context, provider, _) {
+                if (provider.isLoading && !provider.hasData) {
+                  return const Center(child: CircularProgressIndicator());
+                }
 
-          if (provider.errorMessage != null) {
-            return _ErrorState(
-              message: provider.errorMessage!,
-              onRetry: provider.loadKos,
-            );
-          }
+                if (provider.errorMessage != null) {
+                  return _ErrorState(
+                    message: provider.errorMessage!,
+                    onRetry: provider.loadKos,
+                  );
+                }
 
-          if (provider.items.isEmpty) {
-            return const Center(
-              child: Text('Belum ada kos tersedia'),
-            );
-          }
+                if (provider.items.isEmpty) {
+                  final emptyMessage = provider.isFiltered
+                      ? 'Tidak ada kos ditemukan'
+                      : 'Belum ada kos tersedia';
+                  return Center(
+                    child: Text(emptyMessage),
+                  );
+                }
 
-          return RefreshIndicator(
-            onRefresh: provider.loadKos,
-            child: ListView.separated(
-              padding: const EdgeInsets.all(16),
-              itemCount: provider.items.length,
-              separatorBuilder: (_, _) => const SizedBox(height: 12),
-              itemBuilder: (context, index) {
-                final kos = provider.items[index];
-                return _KosCard(
-                  kos: kos,
-                  onTap: widget.onTapKos != null
-                      ? () => widget.onTapKos!(kos)
-                      : null,
+                return RefreshIndicator(
+                  onRefresh: provider.loadKos,
+                  child: ListView.separated(
+                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+                    itemCount: provider.items.length,
+                    separatorBuilder: (_, _) => const SizedBox(height: 12),
+                    itemBuilder: (context, index) {
+                      final kos = provider.items[index];
+                      return _KosCard(
+                        kos: kos,
+                        onTap: widget.onTapKos != null
+                            ? () => widget.onTapKos!(kos)
+                            : null,
+                      );
+                    },
+                  ),
                 );
               },
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _AreaSearchBar extends StatelessWidget {
+  final TextEditingController controller;
+  final ValueChanged<String> onChanged;
+  final VoidCallback onClear;
+
+  const _AreaSearchBar({
+    required this.controller,
+    required this.onChanged,
+    required this.onClear,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+      child: ValueListenableBuilder<TextEditingValue>(
+        valueListenable: controller,
+        builder: (context, value, _) {
+          return TextField(
+            controller: controller,
+            textInputAction: TextInputAction.search,
+            onChanged: onChanged,
+            decoration: InputDecoration(
+              hintText: 'Cari area atau alamat kos...',
+              prefixIcon: const Icon(Icons.search),
+              suffixIcon: value.text.isEmpty
+                  ? null
+                  : IconButton(
+                      icon: const Icon(Icons.clear),
+                      tooltip: 'Hapus pencarian',
+                      onPressed: onClear,
+                    ),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
+              isDense: true,
             ),
           );
         },

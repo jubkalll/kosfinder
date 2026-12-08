@@ -175,5 +175,87 @@ void main() {
 
       expect(tappedKos, equals(sample));
     });
+
+    testWidgets(
+        'ketik "singaraja" menampilkan kos area Singaraja secara case-insensitive (US02-AC1)',
+        (WidgetTester tester) async {
+      final provider = KosProvider(
+        repository: _FakeKosRepository(() async => [
+              _sampleKos(
+                id: 'uuid-1',
+                nama: 'Kos Melati',
+                area: 'Singaraja',
+              ),
+              _sampleKos(
+                id: 'uuid-2',
+                nama: 'Kos Mawar',
+                area: 'Buleleng',
+              ),
+              _sampleKos(
+                id: 'uuid-3',
+                nama: 'Kos Kenanga',
+                area: 'Jl. Ahmad Yani, Singaraja',
+              ),
+            ]),
+      );
+
+      await tester.pumpWidget(_wrapWithProvider(provider));
+      await tester.pumpAndSettle();
+
+      await tester.enterText(find.byType(TextField), 'singaraja');
+      await tester.pump();
+
+      expect(find.text('Kos Melati'), findsOneWidget);
+      expect(find.text('Kos Kenanga'), findsOneWidget);
+      expect(find.text('Kos Mawar'), findsNothing);
+    });
+
+    testWidgets(
+        'ketik kata kunci tidak cocok menampilkan "Tidak ada kos ditemukan" (US02-AC2)',
+        (WidgetTester tester) async {
+      final provider = KosProvider(
+        repository: _FakeKosRepository(() async => [
+              _sampleKos(
+                id: 'uuid-1',
+                nama: 'Kos Melati',
+                area: 'Singaraja',
+              ),
+            ]),
+      );
+
+      await tester.pumpWidget(_wrapWithProvider(provider));
+      await tester.pumpAndSettle();
+
+      await tester.enterText(find.byType(TextField), 'denpasar');
+      await tester.pump();
+
+      expect(find.text('Tidak ada kos ditemukan'), findsOneWidget);
+      expect(find.text('Belum ada kos tersedia'), findsNothing);
+      expect(find.text('Kos Melati'), findsNothing);
+    });
+
+    testWidgets('tombol clear menghapus pencarian dan menampilkan semua kos kembali',
+        (WidgetTester tester) async {
+      final provider = KosProvider(
+        repository: _FakeKosRepository(() async => [
+              _sampleKos(id: 'uuid-1', nama: 'Kos Melati', area: 'Singaraja'),
+              _sampleKos(id: 'uuid-2', nama: 'Kos Mawar', area: 'Denpasar'),
+            ]),
+      );
+
+      await tester.pumpWidget(_wrapWithProvider(provider));
+      await tester.pumpAndSettle();
+
+      await tester.enterText(find.byType(TextField), 'singaraja');
+      await tester.pump();
+      expect(find.text('Kos Mawar'), findsNothing);
+
+      await tester.tap(find.byIcon(Icons.clear));
+      await tester.pump();
+
+      expect(provider.areaQuery, isEmpty);
+      expect(find.text('Kos Melati'), findsOneWidget);
+      expect(find.text('Kos Mawar'), findsOneWidget);
+    });
   });
 }

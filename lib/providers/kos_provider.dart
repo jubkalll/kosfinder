@@ -3,25 +3,48 @@ import 'package:flutter/foundation.dart';
 import '../data/models/kos.dart';
 import '../data/repositories/kos_repository.dart';
 
-/// Provider state daftar kos untuk halaman utama (US01).
+/// Provider state daftar kos untuk halaman utama (US01, US02).
 class KosProvider extends ChangeNotifier {
   final KosRepository _repository;
 
   KosProvider({KosRepository? repository})
       : _repository = repository ?? KosRepository();
 
-  List<Kos> _items = const [];
+  List<Kos> _allItems = const [];
+  String _areaQuery = '';
   bool _isLoading = false;
   String? _errorMessage;
 
-  /// Daftar kos yang berhasil dimuat.
-  List<Kos> get items => _items;
+  /// Daftar kos yang ditampilkan setelah menerapkan filter pencarian area.
+  List<Kos> get items {
+    final query = _areaQuery.trim().toLowerCase();
+    if (query.isEmpty) return _allItems;
+    return List.unmodifiable(
+      _allItems.where((kos) => kos.area.toLowerCase().contains(query)),
+    );
+  }
+
+  /// Kata kunci pencarian area yang sedang aktif.
+  String get areaQuery => _areaQuery;
+
+  /// Apakah ada filter pencarian yang sedang aktif.
+  bool get isFiltered => _areaQuery.trim().isNotEmpty;
+
+  /// Apakah terdapat data kos yang berhasil dimuat (sebelum filter).
+  bool get hasData => _allItems.isNotEmpty;
 
   /// Status proses pemuatan data.
   bool get isLoading => _isLoading;
 
   /// Pesan error terakhir, bernilai `null` jika tidak ada error.
   String? get errorMessage => _errorMessage;
+
+  /// Memperbarui kata kunci pencarian area (case-insensitive).
+  void setAreaQuery(String query) {
+    if (_areaQuery == query) return;
+    _areaQuery = query;
+    notifyListeners();
+  }
 
   /// Memuat semua daftar kos dari [KosRepository].
   ///
@@ -36,7 +59,7 @@ class KosProvider extends ChangeNotifier {
 
     try {
       final result = await _repository.fetchAll();
-      _items = List.unmodifiable(result);
+      _allItems = List.unmodifiable(result);
     } catch (_) {
       _errorMessage = 'Gagal memuat daftar kos. Periksa koneksi internet Anda.';
     } finally {
