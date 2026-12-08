@@ -67,7 +67,10 @@ void main() {
     client = SupabaseClient(
       'http://127.0.0.1:${server.port}',
       'dummy-anon-key',
-      authOptions: const AuthClientOptions(autoRefreshToken: false),
+      authOptions: const AuthClientOptions(
+        autoRefreshToken: false,
+        authFlowType: AuthFlowType.implicit,
+      ),
     );
     repository = AuthRepository(client: client);
   });
@@ -142,10 +145,7 @@ void main() {
         request.response
           ..statusCode = HttpStatus.ok
           ..headers.contentType = ContentType.json
-          ..write(jsonEncode({
-            'user': sampleUserJson(identities: []),
-            'session': null,
-          }));
+          ..write(jsonEncode(sampleUserJson(identities: [])));
         await request.response.close();
       };
 
