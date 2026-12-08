@@ -9,10 +9,13 @@ import '../data/repositories/kos_repository.dart';
 import '../providers/auth_provider.dart';
 import '../providers/kos_provider.dart';
 
-/// Halaman form untuk menambah listing kos baru (US08).
+/// Halaman form untuk menambah atau mengedit listing kos (US08, US09).
 class KosFormScreen extends StatefulWidget {
+  /// Data kos awal untuk mode edit (`null` berarti mode tambah baru).
+  final Kos? initialKos;
+
   /// ID pemilik yang akan disimpan sebagai `owner_id`.
-  /// Jika `null`, akan dibaca dari [AuthProvider].
+  /// Jika `null`, akan dibaca dari [AuthProvider] atau [initialKos].
   final String? ownerId;
 
   /// Repository opsional untuk menyimpan data kos (berguna untuk pengujian).
@@ -26,6 +29,7 @@ class KosFormScreen extends StatefulWidget {
 
   const KosFormScreen({
     super.key,
+    this.initialKos,
     this.ownerId,
     this.repository,
     this.onSubmit,
@@ -49,6 +53,23 @@ class _KosFormScreenState extends State<KosFormScreen> {
   bool _isSubmitting = false;
   String? _errorMessage;
 
+  bool get _isEditMode => widget.initialKos != null;
+
+  @override
+  void initState() {
+    super.initState();
+    final kos = widget.initialKos;
+    if (kos != null) {
+      _namaController.text = kos.nama;
+      _areaController.text = kos.area;
+      _hargaController.text = kos.harga.toString();
+      _jumlahKamarController.text = kos.jumlahKamar.toString();
+      _noWhatsappController.text = kos.noWhatsapp;
+      _deskripsiController.text = kos.deskripsi;
+      _selectedFasilitas.addAll(kos.fasilitas);
+    }
+  }
+
   @override
   void dispose() {
     _namaController.dispose();
@@ -65,10 +86,14 @@ class _KosFormScreenState extends State<KosFormScreen> {
       return widget.ownerId;
     }
     try {
-      return context.read<AuthProvider>().user?.id;
+      final authOwnerId = context.read<AuthProvider>().user?.id;
+      if (authOwnerId != null && authOwnerId.isNotEmpty) {
+        return authOwnerId;
+      }
     } catch (_) {
-      return null;
+      // Abaikan jika AuthProvider tidak tersedia di widget tree.
     }
+    return widget.initialKos?.ownerId;
   }
 
   String? _validateRequiredText(String? value, String fieldName) {
@@ -110,7 +135,7 @@ class _KosFormScreenState extends State<KosFormScreen> {
     });
 
     final kos = Kos(
-      id: '',
+      id: widget.initialKos?.id ?? '',
       ownerId: ownerId,
       nama: _namaController.text.trim(),
       area: _areaController.text.trim(),
@@ -119,12 +144,16 @@ class _KosFormScreenState extends State<KosFormScreen> {
       fasilitas: daftarFasilitas.where(_selectedFasilitas.contains).toList(),
       deskripsi: _deskripsiController.text.trim(),
       noWhatsapp: _noWhatsappController.text.trim(),
+      createdAt: widget.initialKos?.createdAt,
     );
 
     try {
+      final repository = widget.repository ?? KosRepository();
       final savedKos = widget.onSubmit != null
           ? await widget.onSubmit!(kos)
-          : await (widget.repository ?? KosRepository()).insert(kos);
+          : (_isEditMode
+              ? await repository.update(kos)
+              : await repository.insert(kos));
 
       if (!mounted) return;
 
@@ -139,7 +168,9 @@ class _KosFormScreenState extends State<KosFormScreen> {
     } catch (_) {
       if (!mounted) return;
       setState(() {
-        _errorMessage = 'Gagal menyimpan kos. Periksa koneksi internet Anda.';
+        _errorMessage = _isEditMode
+            ? 'Gagal menyimpan perubahan kos. Periksa koneksi atau hak akses Anda.'
+            : 'Gagal menyimpan kos. Periksa koneksi internet Anda.';
       });
     } finally {
       if (mounted) {
@@ -168,7 +199,7 @@ class _KosFormScreenState extends State<KosFormScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Tambah Kos'),
+        title: Text(_isEditMode ? 'Edit Kos' : 'Tambah Kos'),
       ),
       body: SafeArea(
         child: SingleChildScrollView(
@@ -351,7 +382,7 @@ class _KosFormScreenState extends State<KosFormScreen> {
                           width: 20,
                           child: CircularProgressIndicator(strokeWidth: 2),
                         )
-                      : const Text('Simpan'),
+                      : Text(_isEditMode ? 'Simpan Perubahan' : 'Simpan'),
                 ),
               ],
             ),
