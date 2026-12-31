@@ -4,7 +4,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 class AuthRepository {
   final SupabaseClient? _client;
 
-  AuthRepository({SupabaseClient? client}) : _client = client;
+  AuthRepository({this._client});
 
   SupabaseClient get _supabase => _client ?? Supabase.instance.client;
 

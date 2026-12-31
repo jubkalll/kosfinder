@@ -1,6 +1,13 @@
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
+import 'screens/about_screen.dart';
+import 'screens/home_screen.dart';
+import 'screens/kos_detail_screen.dart';
+import 'screens/login_screen.dart';
+import 'screens/my_kos_screen.dart';
+import 'screens/register_screen.dart';
+
 class KosFinderApp extends StatelessWidget {
   const KosFinderApp({super.key});
 
@@ -15,21 +22,20 @@ class KosFinderApp extends StatelessWidget {
       ),
       initialRoute: '/',
       routes: {
-        '/': (_) => const _PlaceholderHome(),
+        '/': (context) => HomeScreen(
+              onTapKos: (kos) {
+                Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => KosDetailScreen(kos: kos),
+                  ),
+                );
+              },
+            ),
+        '/login': (_) => const LoginScreen(),
+        '/register': (_) => const RegisterScreen(),
+        '/my-kos': (_) => const MyKosScreen(),
+        '/about': (_) => const AboutScreen(),
       },
-    );
-  }
-}
-
-/// Scaffold kosong sementara — akan diganti oleh HomeScreen di task berikutnya.
-class _PlaceholderHome extends StatelessWidget {
-  const _PlaceholderHome();
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: const Text('KosFinder')),
-      body: const Center(child: Text('Selamat datang di KosFinder')),
     );
   }
 }

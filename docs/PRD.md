@@ -95,6 +95,6 @@
 ### US10 — Menghapus listing kos miliknya
 > Sebagai **pemilik**, saya ingin **menghapus listing kos milik saya**, agar **kos yang sudah tidak tersedia tidak tampil lagi**.
 
-- **US10-AC1:** Given pemilik sudah login · When pemilik menekan hapus pada listing miliknya dan mengonfirmasi · Then listing terhapus dan tidak muncul lagi di daftar.
+- **US10-AC1:** Given pemilik sudah login · When pemilik menekan hapus pada listing miliknya dan mengonfirmasi · Then listing terhapus dan tidak muncul lagi di daftar.  
 - **US10-AC2:** Given pemilik mencoba menghapus listing **milik pemilik lain** (via API/manipulasi) · When request dikirim · Then Supabase RLS menolak; listing **tidak** terhapus.
 
